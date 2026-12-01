@@ -22,7 +22,7 @@ const G={on:false,built:false,ctx:null,bpm:90,swing:0,steps:16,step:-1,playing:f
   quant:16,sel:0,bar:0,nextT:0,timer:null,learn:false,learnTarget:null,midi:null,out:null,echo:false,bend:0,mod:0,
   voices:new Map(),loops:{},
   P:{wave:'sawtooth',stack:'Harmonic 1-8',cutoff:6000,res:2,attack:.01,release:.6,reverb:.25,delay:.15,drive:.1,vol:.8},
-  map:{}};
+  map:{},sync:'int',sendClock:false,ticks:-1,spp:0,extTimes:[],notes:[],held:{},startT:0,song:null,songSrc:null,cap:null};
 const PADDEF=[
  ['Kick','kick','#FF3434'],['Snare','snare','#FFC928'],['Closed Hat','hat','#00FF85'],['Open Hat','ohat','#00FF85'],
  ['Clap','clap','#FFC928'],['Rim','rim','#FF3434'],['Low Tom','tomL','#FF3434'],['High Tom','tomH','#FFC928'],
@@ -93,7 +93,9 @@ function playPad(i,v,t){const c=ctx(),p=pads[i];t=t||c.currentTime;v=clamp(v==nu
     if(p.mode==='gate')G.loops['g'+i]={s,g};
   }else drum(p.kind,t,V*p.gain);
   if(G.rec&&G.playing&&t<=c.currentTime+.01)recordHit(i,v);
+  if(G.out&&G.echo&&t<=c.currentTime+.01)try{G.out.send([0x99,36+i,Math.round(v*127)]);G.out.send([0x89,36+i,0],performance.now()+120)}catch(e){}
   const delay=Math.max(0,(t-c.currentTime)*1000);setTimeout(()=>padLit(i,v),delay)}
+function closeHeld(){Object.keys(G.held).forEach(m=>{const h=G.held[m];G.notes.push({s:h.s,len:Math.max(.25,pos16()-h.s),m:+m,v:h.v})});G.held={}}
 function stopLoop(i){const l=G.loops[i];if(!l)return;try{l.g.gain.setTargetAtTime(0,ctx().currentTime,.05);l.s.stop(ctx().currentTime+.3)}catch(e){}delete G.loops[i];padLit(i,0,false)}
 function padRelease(i){const l=G.loops['g'+i];if(l){try{l.g.gain.setTargetAtTime(0,ctx().currentTime,.03);l.s.stop(ctx().currentTime+.2)}catch(e){}delete G.loops['g'+i]}}
 
@@ -104,9 +106,10 @@ function noteOn(m,v,t){const c=ctx();t=t||c.currentTime;noteOff(m,t,true);
   const V=Math.pow(clamp(v,0,1),1.3)*.32;vg.gain.setValueAtTime(.0001,t);vg.gain.exponentialRampToValueAtTime(Math.max(.0002,V),t+Math.max(.003,P.attack));
   const lfo=c.createOscillator(),lg=c.createGain();lfo.frequency.value=5.5;lg.gain.value=G.mod*f0*.012;lfo.connect(lg);lfo.start(t);
   const oscs=stack.slice(0,8).map(([r,a])=>{const o=c.createOscillator(),g=c.createGain();o.type=P.wave;o.frequency.value=f0*r;o.detune.value=G.bend*200;g.gain.value=a/stack.length*1.6;lg.connect(o.frequency);o.connect(g);g.connect(vg);o.start(t);return o});
-  G.voices.set(m,{vg,lp,oscs,lfo,lg,f0});keyLit(m,true);
+  G.voices.set(m,{vg,lp,oscs,lfo,lg,f0});keyLit(m,true);if(G.rec&&G.playing)G.held[m]={s:pos16(),v};
   if(G.out&&G.echo)try{G.out.send([0x90,m,Math.round(v*127)])}catch(e){}}
 function noteOff(m,t,silent){const c=ctx(),vo=G.voices.get(m);t=t||c.currentTime;if(vo){const r=G.P.release;vo.vg.gain.cancelScheduledValues(t);vo.vg.gain.setValueAtTime(Math.max(.0001,vo.vg.gain.value),t);vo.vg.gain.exponentialRampToValueAtTime(.0001,t+r);vo.oscs.forEach(o=>o.stop(t+r+.05));vo.lfo.stop(t+r+.05);G.voices.delete(m)}
+  if(!silent&&G.held[m]){const h=G.held[m];G.notes.push({s:h.s,len:Math.max(.25,pos16()-h.s),m,v:h.v});delete G.held[m];uiLink()}
   if(!silent){keyLit(m,false);if(G.out&&G.echo)try{G.out.send([0x80,m,0])}catch(e){}}}
 function applyBend(){G.voices.forEach(vo=>vo.oscs.forEach(o=>o.detune.setTargetAtTime(G.bend*200,ctx().currentTime,.01)))}
 function applyMod(){G.voices.forEach(vo=>vo.lg.gain.setTargetAtTime(G.mod*vo.f0*.012,ctx().currentTime,.02))}
@@ -125,15 +128,20 @@ function norm(p,v){return p.log?Math.log(v/p.min)/Math.log(p.max/p.min):(v-p.min
 function denorm(p,n){n=clamp(n,0,1);return p.log?p.min*Math.pow(p.max/p.min,n):p.min+n*(p.max-p.min)}
 function fmt(p,v){return p.u==='Hz'?(v>=1000?(v/1000).toFixed(1)+'k':Math.round(v))+' Hz':p.u==='s'?(v<1?Math.round(v*1000)+' ms':v.toFixed(1)+' s'):Math.round(v*100)+'%'}
 
+/* ---------- timeline position (16th notes since bar 1) ---------- */
+function pos16(){if(!G.playing)return 0;if(G.sync==='ext')return G.spp+Math.max(0,G.ticks)/6;return (ctx().currentTime-G.startT)/stepDur()}
 /* ---------- sequencer ---------- */
 function stepDur(){return 60/G.bpm/4}
 function schedule(){const c=ctx();while(G.nextT<c.currentTime+.12){G.step=(G.step+1)%G.steps;const s=G.step;let t=G.nextT;if(s%2===1)t+=stepDur()*G.swing*.5;
     for(let i=0;i<16;i++){const v=pat[i][s];if(v)playPad(i,v,t)}
     if(G.click&&s%4===0){const o=c.createOscillator(),g=c.createGain();o.frequency.value=s===0?1760:1100;o.connect(g);g.connect(c.destination);env(g,t,.001,.25,.05);o.start(t);o.stop(t+.08)}
+    if(G.sendClock&&G.out){const base=performance.now()+(G.nextT-c.currentTime)*1000;for(let k=0;k<6;k++)try{G.out.send([0xF8],base+k*stepDur()*1000/6)}catch(e){}}
     const ss=s;setTimeout(()=>uiStep(ss),Math.max(0,(t-c.currentTime)*1000));
     G.nextT+=stepDur();if(s===G.steps-1)G.bar++}}
-function play(){const c=ctx();if(c.state==='suspended')c.resume();if(G.playing)return;G.playing=true;G.step=-1;G.bar=0;G.nextT=c.currentTime+.06;G.timer=setInterval(schedule,25);schedule();uiTransport()}
-function stop(){G.playing=false;clearInterval(G.timer);G.timer=null;G.step=-1;Object.keys(G.loops).forEach(k=>{if(k[0]==='g')return;stopLoop(+k)});uiStep(-1);uiTransport()}
+function play(){const c=ctx();if(c.state==='suspended')c.resume();if(G.playing)return;if(G.sync==='ext'){uiLink('Waiting for Logic: press Play in Logic and Genesis follows.');return}
+  G.playing=true;G.step=-1;G.bar=0;G.nextT=c.currentTime+.06;G.startT=G.nextT;if(G.sendClock&&G.out)try{G.out.send([0xFA],performance.now()+55)}catch(e){}
+  songStart(G.nextT,0);G.timer=setInterval(schedule,25);schedule();uiTransport()}
+function stop(){if(G.playing&&G.sendClock&&G.out&&G.sync==='int')try{G.out.send([0xFC])}catch(e){}closeHeld();songStop();G.playing=false;clearInterval(G.timer);G.timer=null;G.step=-1;Object.keys(G.loops).forEach(k=>{if(k[0]==='g')return;stopLoop(+k)});uiStep(-1);uiTransport()}
 function recordHit(i,v){const c=ctx(),pos=(c.currentTime-(G.nextT-stepDur()))/stepDur();let s=G.step+(pos>.5?1:0);
   const grid=16/G.quant;s=Math.round(s/grid)*grid;s=((s%G.steps)+G.steps)%G.steps;pat[i][s]=Math.max(.15,v);savePat();if(i===G.sel)drawRing()}
 
@@ -144,7 +152,16 @@ function midiList(){if(!G.midi)return;const ins=[...G.midi.inputs.values()],outs
   ins.forEach(i=>i.onmidimessage=e=>midiIn(e,i));
   const sel=$('gnOut');if(sel){const cur=st('gn_out')||'';sel.innerHTML='<option value="">— none —</option>'+outs.map(o=>`<option value="${o.id}" ${o.id===cur?'selected':''}>${o.name}</option>`).join('');G.out=outs.find(o=>o.id===sel.value)||null}
   uiMidi(ins.length?ins.map(i=>`<span class="gn-dev"><i id="led_${i.id.replace(/\W/g,'')}"></i>${i.name}</span>`).join(''):'No MIDI device found. Plug in your keyboard (USB) and it will show here.')}
-function midiIn(e,dev){const [s,d1,d2]=e.data;const type=s&0xf0,ch=(s&0x0f)+1;const led=$('led_'+dev.id.replace(/\W/g,''));if(led){led.classList.add('on');clearTimeout(led._t);led._t=setTimeout(()=>led.classList.remove('on'),90)}
+function clockIn(b,d1,d2){if(G.sync!=='ext')return false;const c=ctx();
+  if(b===0xF2){G.spp=(d2<<7|d1);return true}
+  if(b===0xFA||b===0xFB){if(b===0xFA)G.spp=0;G.ticks=-1;G.playing=true;G.extTimes=[];G.bar=Math.floor(G.spp/G.steps);G.step=(G.spp-1+G.steps)%G.steps;songStart(c.currentTime,G.spp);uiTransport();return true}
+  if(b===0xFC){closeHeld();songStop();G.playing=false;G.step=-1;uiStep(-1);uiTransport();return true}
+  if(b===0xF8){if(!G.playing)return true;G.ticks++;const now=performance.now();G.extTimes.push(now);if(G.extTimes.length>25)G.extTimes.shift();
+    if(G.extTimes.length>=25){const bpm=60000/((G.extTimes[24]-G.extTimes[0]));if(Math.abs(bpm-G.bpm)>.4){G.bpm=Math.round(bpm*10)/10;const bi=$('gnBpm');if(bi)bi.value=G.bpm}}
+    if(G.ticks%6===0){G.step=(G.step+1)%G.steps;if(G.step===0&&G.ticks>0)G.bar++;const st_=G.step;for(let i=0;i<16;i++){const v=pat[i][st_];if(v)playPad(i,v,c.currentTime)}uiStep(st_)}
+    return true}
+  return false}
+function midiIn(e,dev){const [s,d1,d2]=e.data;if(s>=0xF0){clockIn(s,d1,d2);return}const type=s&0xf0,ch=(s&0x0f)+1;const led=$('led_'+dev.id.replace(/\W/g,''));if(led){led.classList.add('on');clearTimeout(led._t);led._t=setTimeout(()=>led.classList.remove('on'),90)}
   if(ctx().state==='suspended')ctx().resume();
   if(G.learn&&G.learnTarget&&(type===0xb0||type===0x90)){const key=(type===0xb0?'cc':'n')+ch+':'+d1;G.map[key]=G.learnTarget;st('gn_map',JSON.stringify(G.map));learnDone(key);return}
   if(type===0xb0){const key='cc'+ch+':'+d1,tgt=G.map[key];if(tgt){applyTarget(tgt,d2/127);return}if(d1===1){G.mod=d2/127;applyMod()}if(d1===64&&d2<64){/*sustain*/}return}
@@ -159,13 +176,15 @@ function applyTarget(t,n){if(t.startsWith('p:')){const p=PARAMS.find(x=>x.k===t.
 function panic(){for(let m=0;m<128;m++)noteOff(m);if(G.out)for(let c=0;c<16;c++)try{G.out.send([0xb0+c,123,0])}catch(e){}}
 
 /* ---------- MIDI file export (for Logic) ---------- */
-function exportMidi(){const tpq=96,ev=[];const vlq=n=>{const b=[n&0x7f];while(n>>=7)b.unshift((n&0x7f)|0x80);return b};
-  const notes=[];for(let i=0;i<16;i++)for(let s=0;s<G.steps;s++)if(pat[i][s])notes.push({t:s*tpq/4,n:36+i,v:Math.round(pat[i][s]*127)});
-  const evs=[];notes.forEach(n=>{evs.push({t:n.t,d:[0x99,n.n,n.v]});evs.push({t:n.t+tpq/8,d:[0x89,n.n,0]})});evs.sort((a,b)=>a.t-b.t);
-  const us=Math.round(60000000/G.bpm);let trk=[0,0xff,0x51,3,us>>16&255,us>>8&255,us&255, 0,0xff,0x58,4,4,2,24,8];let last=0;
-  evs.forEach(e=>{trk.push(...vlq(e.t-last),...e.d);last=e.t});trk.push(...vlq(G.steps*tpq/4-last),0xff,0x2f,0);
-  const head=[0x4d,0x54,0x68,0x64,0,0,0,6,0,0,0,1,0,tpq],L=trk.length,tr=[0x4d,0x54,0x72,0x6b,L>>>24&255,L>>16&255,L>>8&255,L&255];
-  const blob=new Blob([new Uint8Array([...head,...tr,...trk])],{type:'audio/midi'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='Zion Genesis beat '+G.bpm+'bpm.mid';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+function exportMidi(){const tpq=96,q=tpq/4,vlq=n=>{n=Math.max(0,Math.round(n));const b=[n&0x7f];while(n>>=7)b.unshift((n&0x7f)|0x80);return b};
+  const chunk=(evs,name)=>{evs.sort((a,b)=>a.t-b.t||a.o-b.o);const nm=[...name].map(c=>c.charCodeAt(0));let d=[0,0xff,0x03,nm.length,...nm],last=0;evs.forEach(e=>{d.push(...vlq(e.t-last),...e.d);last=e.t});d.push(0,0xff,0x2f,0);const L=d.length;return [0x4d,0x54,0x72,0x6b,L>>>24&255,L>>16&255,L>>8&255,L&255,...d]};
+  const lastKey=G.notes.reduce((a,n)=>Math.max(a,n.s+n.len),0),bars=Math.max(1,Math.ceil(lastKey/G.steps));
+  const us=Math.round(60000000/G.bpm),tempo=chunk([{t:0,o:0,d:[0xff,0x51,3,us>>16&255,us>>8&255,us&255]},{t:0,o:1,d:[0xff,0x58,4,4,2,24,8]}],'Zion Genesis '+G.bpm+' BPM');
+  const de=[];for(let b=0;b<bars;b++)for(let i=0;i<16;i++)for(let s2=0;s2<G.steps;s2++)if(pat[i][s2]){const t=(b*G.steps+s2)*q;de.push({t,o:1,d:[0x99,36+i,Math.max(1,Math.round(pat[i][s2]*127))]},{t:t+q/2,o:0,d:[0x89,36+i,0]})}
+  const ke=G.notes.map(n=>[{t:n.s*q,o:1,d:[0x90,n.m,Math.max(1,Math.round(n.v*127))]},{t:(n.s+n.len)*q,o:0,d:[0x80,n.m,0]}]).flat();
+  const trs=[tempo,chunk(de,'Genesis Drums (pads 36-51)')];if(ke.length)trs.push(chunk(ke,'Genesis Keys'));
+  const head=[0x4d,0x54,0x68,0x64,0,0,0,6,0,1,0,trs.length,0,tpq];
+  dl(new Blob([new Uint8Array([...head,...trs.flat()])],{type:'audio/midi'}),'Zion Genesis '+G.bpm+'bpm.mid');uiLink('MIDI saved: tempo, drums'+(ke.length?' and your keys ('+G.notes.length+' notes)':'')+'. Drag it into Logic at bar 1.')}
 
 /* ---------- your own sounds on pads (saved on this device) ---------- */
 function db(){return new Promise((res,rej)=>{const r=indexedDB.open('zion-genesis',1);r.onupgradeneeded=()=>r.result.createObjectStore('pads');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
@@ -176,6 +195,25 @@ async function loadFile(i,file){const ab=await file.arrayBuffer();try{const buf=
 async function restorePads(){for(let i=0;i<16;i++){try{const r=await dbGet('pad'+i);if(r&&r.ab){pads[i].buf=await ctx().decodeAudioData(r.ab.slice(0));pads[i].name=r.name;pads[i].mode=r.mode||'oneshot'}}catch(e){}}renderPads()}
 async function clearPad(i){pads[i].buf=null;const d=PADDEF[i];pads[i].name=d[0];pads[i].mode='oneshot';stopLoop(i);try{await dbPut('pad'+i,null)}catch(e){}renderPads();selPad(i)}
 
+/* ---------- My Song track: your Logic bounce plays in sync with the transport ---------- */
+function songStart(t,from16){songStop();if(!G.song||!G.song.buf||G.song.mute)return;const c=ctx(),src=c.createBufferSource(),g=c.createGain();src.buffer=G.song.buf;
+  const rate=G.sync==='ext'?1:G.bpm/G.song.bpm;src.playbackRate.value=rate;g.gain.value=G.song.vol;src.connect(g);g.connect(M.bus);
+  const off=(from16||0)*(60/G.song.bpm/4);if(off<G.song.buf.duration){src.start(t,off);G.songSrc={src,g}}}
+function songStop(){if(G.songSrc){try{G.songSrc.src.stop()}catch(e){}G.songSrc=null}}
+async function loadSong(file){const ab=await file.arrayBuffer();try{const buf=await ctx().decodeAudioData(ab.slice(0));const bpm=+($('gnSongBpm').value)||G.bpm;
+  G.song={buf,name:file.name.replace(/\.[^.]+$/,''),bpm,vol:.9,mute:false};await dbPut('song',{ab,name:G.song.name,bpm});G.bpm=bpm;$('gnBpm').value=bpm;uiLink();saveSet()}catch(e){alert('That song file could not be read. Bounce it from Logic as WAV (or MP3/M4A).')}}
+async function restoreSong(){try{const r=await dbGet('song');if(r&&r.ab){G.song={buf:await ctx().decodeAudioData(r.ab.slice(0)),name:r.name,bpm:r.bpm||G.bpm,vol:.9,mute:false};uiLink()}}catch(e){}}
+/* ---------- Bounce: record the Genesis mix to a WAV that starts at bar 1 ---------- */
+function bounceToggle(){const c=ctx();if(G.cap){finishBounce();return}
+  const sp=c.createScriptProcessor(4096,2,2),L=[],R=[];M.master.connect(sp);sp.connect(c.destination);
+  sp.onaudioprocess=e=>{if(!G.cap)return;L.push(new Float32Array(e.inputBuffer.getChannelData(0)));R.push(new Float32Array(e.inputBuffer.getChannelData(1)));e.outputBuffer.getChannelData(0).fill(0);e.outputBuffer.getChannelData(1).fill(0)};
+  G.cap={sp,L,R,rate:c.sampleRate};if(G.sync==='int'){stop();play()}uiLink('⏺ Bouncing… play your parts. Tap Bounce again to finish.')}
+function finishBounce(){const cap=G.cap;G.cap=null;try{M.master.disconnect(cap.sp);cap.sp.disconnect()}catch(e){}if(G.sync==='int')stop();
+  const n=cap.L.reduce((a,b)=>a+b.length,0),bytes=44+n*4,buf=new ArrayBuffer(bytes),dv=new DataView(buf);let o=0;const w=(str)=>{for(const ch of str)dv.setUint8(o++,ch.charCodeAt(0))};
+  w('RIFF');dv.setUint32(o,bytes-8,true);o+=4;w('WAVE');w('fmt ');dv.setUint32(o,16,true);o+=4;dv.setUint16(o,1,true);o+=2;dv.setUint16(o,2,true);o+=2;dv.setUint32(o,cap.rate,true);o+=4;dv.setUint32(o,cap.rate*4,true);o+=4;dv.setUint16(o,4,true);o+=2;dv.setUint16(o,16,true);o+=2;w('data');dv.setUint32(o,n*4,true);o+=4;
+  for(let k=0;k<cap.L.length;k++){const l=cap.L[k],r=cap.R[k];for(let i=0;i<l.length;i++){dv.setInt16(o,clamp(l[i],-1,1)*32767,true);o+=2;dv.setInt16(o,clamp(r[i],-1,1)*32767,true);o+=2}}
+  dl(new Blob([buf],{type:'audio/wav'}),'Zion Genesis bounce '+G.bpm+'bpm.wav');uiLink('Bounce saved. In Logic, drop it at bar 1 with the project at '+G.bpm+' BPM.')}
+function dl(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
 /* ---------- persistence ---------- */
 function savePat(){st('gn_pat',JSON.stringify(pat))}
 function saveSet(){st('gn_set',JSON.stringify({P:G.P,bpm:G.bpm,swing:G.swing,quant:G.quant}))}
@@ -232,6 +270,28 @@ function build(){if(G.built)return;G.built=true;loadSaved();const root=$('genesi
   <canvas id="gnStackView" width="600" height="70"></canvas>
   <div class="gn-knobs" id="gnKnobs"></div>
  </section>
+ <section class="gn-card gn-link">
+  <div class="gn-ct"><span>LOGIC LINK · SYNC WITH YOUR SONGS</span><small id="gnLinkMsg"></small></div>
+  <div class="gn-row">
+   <label class="gn-lbl">Timing <select id="gnSync"><option value="int">Genesis leads (internal)</option><option value="ext">Follow Logic (MIDI clock in)</option></select></label>
+   <label class="gn-chk"><input type="checkbox" id="gnClk"> send MIDI clock out</label>
+  </div>
+  <div class="gn-row gn-song">
+   <label class="gn-btn gn-file">🎵 Load my song (Logic bounce)<input type="file" accept="audio/*" id="gnSongFile" hidden></label>
+   <label class="gn-lbl">Song BPM <input id="gnSongBpm" type="number" min="40" max="240" value="90" style="width:64px"></label>
+   <button class="gn-btn" id="gnSongMute">🔊 Song on</button>
+   <span id="gnSongName" class="gn-songname"></span>
+  </div>
+  <div class="gn-row">
+   <button class="gn-btn" id="gnBounce">⏺ Bounce WAV</button><button class="gn-btn" id="gnExport2">⬇ MIDI (drums + keys)</button><button class="gn-btn" id="gnClrKeys">Clear recorded keys</button>
+  </div>
+  <details class="gn-how"><summary>How to connect Logic on your Mac</summary>
+   <ol><li>Open <b>Audio MIDI Setup</b> → Window → Show MIDI Studio → double-click <b>IAC Driver</b> → tick <b>Device is online</b>.</li>
+   <li>In Logic: <b>File → Project Settings → Synchronization → MIDI</b> → turn on <b>Transmit MIDI Clock</b> to <b>IAC Driver Bus 1</b> (and Song Position Pointer).</li>
+   <li>In Genesis: tap <b>Connect MIDI</b>, set Timing to <b>Follow Logic</b>. Press Play in Logic: Genesis plays in time, from the same bar.</li>
+   <li>To record Genesis into Logic: set <b>Send to</b> = IAC Driver Bus 1 and tick <b>keys also play it</b>. Record-arm a MIDI track in Logic.</li>
+   <li>On the phone: bounce your song from Logic (from bar 1), load it here with its BPM, make parts, then send the MIDI or WAV back and drop it at bar 1.</li></ol></details>
+ </section>
  <section class="gn-card gn-xycard">
   <div class="gn-ct"><span>XY EFFECTS PAD</span><small>← → filter · ↑ space (reverb)</small></div>
   <div class="gn-xy" id="gnXY"><i id="gnXYdot"></i><span class="gn-xyl">FILTER →</span><span class="gn-xyt">SPACE ↑</span></div>
@@ -258,7 +318,16 @@ function build(){if(G.built)return;G.built=true;loadSaved();const root=$('genesi
   $('gnKnobs').innerHTML=PARAMS.map(p=>`<div class="gn-knob" data-k="${p.k}"><canvas width="84" height="84"></canvas><b>${p.l}</b><small></small></div>`).join('');
   document.querySelectorAll('.gn-knob').forEach(el=>{drawKnob(el);knobDrag(el)});
   drawStack();renderPads();selPad(0);buildKeys();xyInit();uiRef();
-  restorePads();meterLoop();}
+  $('gnSync').value=G.sync;$('gnSync').onchange=e=>{stop();G.sync=e.target.value;uiLink(G.sync==='ext'?'Following Logic: press Play in Logic.':'Genesis keeps its own time.')};
+  $('gnClk').onchange=e=>{G.sendClock=e.target.checked};
+  $('gnSongBpm').value=G.bpm;$('gnSongFile').onchange=e=>{const f=e.target.files[0];if(f)loadSong(f)};
+  $('gnSongBpm').onchange=e=>{if(G.song){G.song.bpm=+e.target.value||G.song.bpm;dbGet('song').then(r=>{if(r){r.bpm=G.song.bpm;dbPut('song',r)}})}};
+  $('gnSongMute').onclick=()=>{if(!G.song)return;G.song.mute=!G.song.mute;if(G.song.mute)songStop();uiLink()};
+  $('gnBounce').onclick=bounceToggle;$('gnExport2').onclick=exportMidi;$('gnClrKeys').onclick=()=>{G.notes=[];uiLink('Recorded keys cleared.')};
+  restorePads();restoreSong();meterLoop();uiLink();}
+function uiLink(msg){const m=$('gnLinkMsg');if(!m)return;if(msg)m.textContent=msg;else m.textContent=(G.notes.length?G.notes.length+' recorded key notes · ':'')+(G.sync==='ext'?'following Logic':'internal clock');
+  const n=$('gnSongName');if(n)n.textContent=G.song?('🎶 '+G.song.name+' · '+G.song.bpm+' BPM'):'No song loaded';const b=$('gnSongMute');if(b)b.textContent=G.song&&G.song.mute?'🔇 Song muted':'🔊 Song on';
+  const bo=$('gnBounce');if(bo)bo.textContent=G.cap?'⏹ Finish bounce':'⏺ Bounce WAV'}
 async function fillInputs(){const s=$('gnIn');if(!s||!navigator.mediaDevices)return;try{const ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput'&&d.deviceId!=='default');const cur=window.etInput?etInput():'';
   s.innerHTML='<option value="">Phone / computer mic</option>'+ds.map((d,i)=>`<option value="${d.deviceId}" ${d.deviceId===cur?'selected':''}>${d.label||'Audio input '+(i+1)+' (start the mic once to see names)'}</option>`).join('')}catch(e){}}
 function toggleRec(){G.rec=!G.rec;if(G.rec){snap();if(!G.playing)play()}uiTransport()}
