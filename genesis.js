@@ -1,0 +1,335 @@
+/* ============================================================
+   ZION SOUND GENESIS · Frequency Creator (FC)
+   Designed by Jah Rasta · Powered by ESSI · part of Electro Tuner
+   Phase 1: Logic-style control bar, futuristic performance pads,
+   8-oscillator Frequency Creator synth, circular step sequencer
+   with swing + quantized recording, XY effects pad, Smart Controls,
+   MIDI keyboards (Launchkey / Yamaha) with MIDI Learn + MIDI out,
+   your own songs/samples on pads, MIDI export for Logic.
+   ============================================================ */
+(function(){
+'use strict';
+const $=id=>document.getElementById(id);
+const st=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}};
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const NN=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
+const nName=m=>NN[m%12]+(Math.floor(m/12)-1);
+const aRef=()=>{try{return +JSON.parse(st('rl_a4')||'440')||440}catch(e){return 440}};
+const mtof=m=>aRef()*Math.pow(2,(m-69)/12);
+
+/* ---------- state ---------- */
+const G={on:false,built:false,ctx:null,bpm:90,swing:0,steps:16,step:-1,playing:false,rec:false,click:false,cycle:true,
+  quant:16,sel:0,bar:0,nextT:0,timer:null,learn:false,learnTarget:null,midi:null,out:null,echo:false,bend:0,mod:0,
+  voices:new Map(),loops:{},
+  P:{wave:'sawtooth',stack:'Harmonic 1-8',cutoff:6000,res:2,attack:.01,release:.6,reverb:.25,delay:.15,drive:.1,vol:.8},
+  map:{}};
+const PADDEF=[
+ ['Kick','kick','#FF3434'],['Snare','snare','#FFC928'],['Closed Hat','hat','#00FF85'],['Open Hat','ohat','#00FF85'],
+ ['Clap','clap','#FFC928'],['Rim','rim','#FF3434'],['Low Tom','tomL','#FF3434'],['High Tom','tomH','#FFC928'],
+ ['Shaker','shaker','#00FF85'],['Bowl','bowl','#8270FF'],['Cosmic OM 136.1','om','#8270FF'],['Earth Day 194.18','earthday','#FFC928'],
+ ['Rain','rain','#4FC3FF'],['Whistler','whistler','#8270FF'],['Schumann ×32','schumann','#00FF85'],['Bass Drop','sub','#FF3434']];
+const pads=PADDEF.map(([name,kind,col])=>({name,kind,col,buf:null,mode:'oneshot',gain:1}));
+let pat=Array.from({length:16},()=>new Array(16).fill(0));
+const STACKS={
+ 'Pure':[[1,1]],
+ 'Octaves':[[1,1],[2,.5],[4,.25]],
+ 'Harmonic 1-8':[[1,1],[2,.5],[3,.33],[4,.25],[5,.2],[6,.17],[7,.14],[8,.12]],
+ 'Fifth Stack 2:3':[[1,1],[1.5,.6],[2,.4],[3,.25]],
+ 'Major 4:5:6':[[1,1],[1.25,.7],[1.5,.6]],
+ 'Minor 10:12:15':[[1,1],[1.2,.7],[1.5,.6]],
+ 'Bowl (inharmonic)':[[1,1],[2.71,.5],[5.2,.3],[8.4,.15]],
+ 'Earth (Year:Day)':[[1,1],[194.18/136.1,.6],[2,.3]]};
+
+/* ---------- audio engine ---------- */
+let M={};
+function ctx(){
+  if(G.ctx)return G.ctx;
+  const c=G.ctx=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});
+  const master=c.createGain();master.gain.value=G.P.vol;
+  const filt=c.createBiquadFilter();filt.type='lowpass';filt.frequency.value=18000;filt.Q.value=.7;
+  const shaper=c.createWaveShaper();setDrive(shaper,G.P.drive);
+  const dry=c.createGain();const verb=c.createConvolver();verb.buffer=irBuf(c,2.6);const vSend=c.createGain();vSend.gain.value=G.P.reverb;
+  const dl=c.createDelay(2);dl.delayTime.value=60/G.bpm*.75;const fb=c.createGain();fb.gain.value=.35;const dSend=c.createGain();dSend.gain.value=G.P.delay;
+  const bus=c.createGain();const ana=c.createAnalyser();ana.fftSize=2048;
+  bus.connect(filt);filt.connect(shaper);shaper.connect(dry);dry.connect(master);
+  shaper.connect(vSend);vSend.connect(verb);verb.connect(master);
+  shaper.connect(dSend);dSend.connect(dl);dl.connect(fb);fb.connect(dl);dl.connect(master);
+  master.connect(ana);ana.connect(c.destination);
+  M={bus,filt,shaper,vSend,dSend,dl,master,ana};
+  return c}
+function irBuf(c,sec){const n=Math.floor(c.sampleRate*sec),b=c.createBuffer(2,n,c.sampleRate);
+  for(let ch=0;ch<2;ch++){const d=b.getChannelData(ch);let lp=0;for(let i=0;i<n;i++){const t=i/c.sampleRate;lp=lp*.6+(Math.random()*2-1)*.4;d[i]=lp*Math.exp(-2.6*t)*(t<.03?t/.03:1)}}return b}
+function setDrive(sh,amt){const k=amt*60,n=1024,cv=new Float32Array(n);for(let i=0;i<n;i++){const x=i/(n-1)*2-1;cv[i]=k?(1+k)*x/(1+k*Math.abs(x)):x}sh.curve=cv}
+function noiseBuf(c){if(M.noise)return M.noise;const n=c.sampleRate,b=c.createBuffer(1,n,c.sampleRate),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=Math.random()*2-1;return M.noise=b}
+function env(g,t,a,peak,dec){g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(Math.max(.0002,peak),t+a);g.gain.exponentialRampToValueAtTime(.0001,t+a+dec)}
+
+/* built-in pad sounds (synthesized, so they work offline with no samples) */
+function drum(kind,t,v){const c=ctx(),out=M.bus,g=c.createGain();g.connect(out);const V=v;
+  const osc=(type,f)=>{const o=c.createOscillator();o.type=type;o.frequency.setValueAtTime(f,t);return o};
+  const nz=()=>{const s=c.createBufferSource();s.buffer=noiseBuf(c);return s};
+  const stopAt=(n,d)=>{n.start(t);n.stop(t+d+.05)};
+  switch(kind){
+   case'kick':{const o=osc('sine',150);o.frequency.exponentialRampToValueAtTime(42,t+.12);o.connect(g);env(g,t,.003,1.2*V,.45);stopAt(o,.5);break}
+   case'sub':{const o=osc('sine',110);o.frequency.exponentialRampToValueAtTime(36,t+.5);o.connect(g);env(g,t,.005,1.1*V,1.1);stopAt(o,1.2);break}
+   case'snare':{const n=nz(),f=c.createBiquadFilter();f.type='highpass';f.frequency.value=1200;n.connect(f);f.connect(g);env(g,t,.002,.7*V,.18);stopAt(n,.22);
+     const o=osc('triangle',190),g2=c.createGain();o.connect(g2);g2.connect(out);env(g2,t,.002,.5*V,.1);stopAt(o,.12);break}
+   case'hat':case'ohat':case'shaker':{const n=nz(),f=c.createBiquadFilter();f.type=kind==='shaker'?'bandpass':'highpass';f.frequency.value=kind==='shaker'?6500:8000;n.connect(f);f.connect(g);const d=kind==='ohat'?.35:kind==='shaker'?.09:.05;env(g,t,kind==='shaker'?.02:.001,.45*V,d);stopAt(n,d+.05);break}
+   case'clap':{const n=nz(),f=c.createBiquadFilter();f.type='bandpass';f.frequency.value=1500;f.Q.value=.8;n.connect(f);f.connect(g);
+     g.gain.setValueAtTime(.0001,t);[0,.012,.024].forEach(o=>{g.gain.setValueAtTime(.8*V,t+o);g.gain.exponentialRampToValueAtTime(.05,t+o+.01)});g.gain.exponentialRampToValueAtTime(.0001,t+.25);stopAt(n,.28);break}
+   case'rim':{const o=osc('square',1700),f=c.createBiquadFilter();f.type='bandpass';f.frequency.value=1700;o.connect(f);f.connect(g);env(g,t,.001,.5*V,.04);stopAt(o,.06);break}
+   case'tomL':case'tomH':{const b=kind==='tomL'?110:180,o=osc('sine',b*1.6);o.frequency.exponentialRampToValueAtTime(b,t+.15);o.connect(g);env(g,t,.003,.9*V,.35);stopAt(o,.4);break}
+   case'bowl':{const f0=mtof(60);[[1,1],[2.71,.5],[5.2,.3],[8.4,.15]].forEach(([r,a])=>{const o=osc('sine',f0*r),gg=c.createGain();o.connect(gg);gg.connect(g);env(gg,t,.004,a*.5*V,4/r);stopAt(o,4)});g.gain.value=1;break}
+   case'om':case'earthday':case'schumann':{const f=kind==='om'?136.1:kind==='earthday'?194.18:7.83*32;
+     const o=osc('sine',f),o2=osc('sine',f*2),g2=c.createGain();g2.gain.value=.25;o.connect(g);o2.connect(g2);g2.connect(g);
+     if(kind==='schumann'){const l=osc('sine',7.83),lg=c.createGain();lg.gain.value=.35*V;l.connect(lg);lg.connect(g.gain);stopAt(l,2.6)}
+     env(g,t,.25,.5*V,2.4);stopAt(o,2.7);stopAt(o2,2.7);break}
+   case'rain':{for(let i=0;i<14;i++){const tt=t+Math.random()*.9,o=c.createOscillator(),gg=c.createGain();o.type='sine';const f=13000+Math.random()*9000;o.frequency.setValueAtTime(f,tt);o.frequency.exponentialRampToValueAtTime(f*1.4,tt+.03);o.connect(gg);gg.connect(g);env(gg,tt,.001,.12*V,.04);o.start(tt);o.stop(tt+.08)}g.gain.value=1;break}
+   case'whistler':{const o=osc('sine',6500);o.frequency.exponentialRampToValueAtTime(700,t+1.6);o.connect(g);env(g,t,.02,.35*V,1.7);stopAt(o,1.8);break}
+  }}
+function playPad(i,v,t){const c=ctx(),p=pads[i];t=t||c.currentTime;v=clamp(v==null?.9:v,0,1);const V=Math.pow(v,1.4);
+  if(p.buf){
+    if(p.mode==='loop'){if(G.loops[i]){stopLoop(i);return}const s=c.createBufferSource(),g=c.createGain();s.buffer=p.buf;s.loop=true;g.gain.value=V*p.gain;s.connect(g);g.connect(M.bus);s.start(t);G.loops[i]={s,g};padLit(i,v,true);return}
+    const s=c.createBufferSource(),g=c.createGain();s.buffer=p.buf;g.gain.value=V*p.gain;s.connect(g);g.connect(M.bus);s.start(t);
+    if(p.mode==='gate')G.loops['g'+i]={s,g};
+  }else drum(p.kind,t,V*p.gain);
+  if(G.rec&&G.playing&&t<=c.currentTime+.01)recordHit(i,v);
+  const delay=Math.max(0,(t-c.currentTime)*1000);setTimeout(()=>padLit(i,v),delay)}
+function stopLoop(i){const l=G.loops[i];if(!l)return;try{l.g.gain.setTargetAtTime(0,ctx().currentTime,.05);l.s.stop(ctx().currentTime+.3)}catch(e){}delete G.loops[i];padLit(i,0,false)}
+function padRelease(i){const l=G.loops['g'+i];if(l){try{l.g.gain.setTargetAtTime(0,ctx().currentTime,.03);l.s.stop(ctx().currentTime+.2)}catch(e){}delete G.loops['g'+i]}}
+
+/* ---------- Frequency Creator synth (8 oscillators per voice) ---------- */
+function noteOn(m,v,t){const c=ctx();t=t||c.currentTime;noteOff(m,t,true);
+  const P=G.P,f0=mtof(m),stack=STACKS[P.stack]||STACKS.Pure,vg=c.createGain(),lp=c.createBiquadFilter();
+  lp.type='lowpass';lp.frequency.value=P.cutoff;lp.Q.value=P.res;vg.connect(lp);lp.connect(M.bus);
+  const V=Math.pow(clamp(v,0,1),1.3)*.32;vg.gain.setValueAtTime(.0001,t);vg.gain.exponentialRampToValueAtTime(Math.max(.0002,V),t+Math.max(.003,P.attack));
+  const lfo=c.createOscillator(),lg=c.createGain();lfo.frequency.value=5.5;lg.gain.value=G.mod*f0*.012;lfo.connect(lg);lfo.start(t);
+  const oscs=stack.slice(0,8).map(([r,a])=>{const o=c.createOscillator(),g=c.createGain();o.type=P.wave;o.frequency.value=f0*r;o.detune.value=G.bend*200;g.gain.value=a/stack.length*1.6;lg.connect(o.frequency);o.connect(g);g.connect(vg);o.start(t);return o});
+  G.voices.set(m,{vg,lp,oscs,lfo,lg,f0});keyLit(m,true);
+  if(G.out&&G.echo)try{G.out.send([0x90,m,Math.round(v*127)])}catch(e){}}
+function noteOff(m,t,silent){const c=ctx(),vo=G.voices.get(m);t=t||c.currentTime;if(vo){const r=G.P.release;vo.vg.gain.cancelScheduledValues(t);vo.vg.gain.setValueAtTime(Math.max(.0001,vo.vg.gain.value),t);vo.vg.gain.exponentialRampToValueAtTime(.0001,t+r);vo.oscs.forEach(o=>o.stop(t+r+.05));vo.lfo.stop(t+r+.05);G.voices.delete(m)}
+  if(!silent){keyLit(m,false);if(G.out&&G.echo)try{G.out.send([0x80,m,0])}catch(e){}}}
+function applyBend(){G.voices.forEach(vo=>vo.oscs.forEach(o=>o.detune.setTargetAtTime(G.bend*200,ctx().currentTime,.01)))}
+function applyMod(){G.voices.forEach(vo=>vo.lg.gain.setTargetAtTime(G.mod*vo.f0*.012,ctx().currentTime,.02))}
+
+/* ---------- parameters (Smart Controls, XY, MIDI Learn targets) ---------- */
+const PARAMS=[
+ {k:'cutoff',l:'Cutoff',min:80,max:18000,log:true,u:'Hz'},{k:'res',l:'Resonance',min:.1,max:12},{k:'attack',l:'Attack',min:.001,max:2,log:true,u:'s'},
+ {k:'release',l:'Release',min:.02,max:6,log:true,u:'s'},{k:'reverb',l:'Reverb',min:0,max:1},{k:'delay',l:'Delay',min:0,max:.8},
+ {k:'drive',l:'Drive',min:0,max:1},{k:'vol',l:'Volume',min:0,max:1}];
+function setParam(k,v){G.P[k]=v;const c=G.ctx;if(c){const t=c.currentTime;
+  if(k==='reverb')M.vSend.gain.setTargetAtTime(v,t,.03);if(k==='delay')M.dSend.gain.setTargetAtTime(v,t,.03);
+  if(k==='vol')M.master.gain.setTargetAtTime(v,t,.03);if(k==='drive')setDrive(M.shaper,v);
+  if(k==='cutoff'||k==='res')G.voices.forEach(vo=>{if(vo.lp){if(k==='cutoff')vo.lp.frequency.setTargetAtTime(v,t,.02);else vo.lp.Q.setTargetAtTime(v,t,.02)}});}
+  const el=document.querySelector(`.gn-knob[data-k="${k}"]`);if(el)drawKnob(el);saveSet()}
+function norm(p,v){return p.log?Math.log(v/p.min)/Math.log(p.max/p.min):(v-p.min)/(p.max-p.min)}
+function denorm(p,n){n=clamp(n,0,1);return p.log?p.min*Math.pow(p.max/p.min,n):p.min+n*(p.max-p.min)}
+function fmt(p,v){return p.u==='Hz'?(v>=1000?(v/1000).toFixed(1)+'k':Math.round(v))+' Hz':p.u==='s'?(v<1?Math.round(v*1000)+' ms':v.toFixed(1)+' s'):Math.round(v*100)+'%'}
+
+/* ---------- sequencer ---------- */
+function stepDur(){return 60/G.bpm/4}
+function schedule(){const c=ctx();while(G.nextT<c.currentTime+.12){G.step=(G.step+1)%G.steps;const s=G.step;let t=G.nextT;if(s%2===1)t+=stepDur()*G.swing*.5;
+    for(let i=0;i<16;i++){const v=pat[i][s];if(v)playPad(i,v,t)}
+    if(G.click&&s%4===0){const o=c.createOscillator(),g=c.createGain();o.frequency.value=s===0?1760:1100;o.connect(g);g.connect(c.destination);env(g,t,.001,.25,.05);o.start(t);o.stop(t+.08)}
+    const ss=s;setTimeout(()=>uiStep(ss),Math.max(0,(t-c.currentTime)*1000));
+    G.nextT+=stepDur();if(s===G.steps-1)G.bar++}}
+function play(){const c=ctx();if(c.state==='suspended')c.resume();if(G.playing)return;G.playing=true;G.step=-1;G.bar=0;G.nextT=c.currentTime+.06;G.timer=setInterval(schedule,25);schedule();uiTransport()}
+function stop(){G.playing=false;clearInterval(G.timer);G.timer=null;G.step=-1;Object.keys(G.loops).forEach(k=>{if(k[0]==='g')return;stopLoop(+k)});uiStep(-1);uiTransport()}
+function recordHit(i,v){const c=ctx(),pos=(c.currentTime-(G.nextT-stepDur()))/stepDur();let s=G.step+(pos>.5?1:0);
+  const grid=16/G.quant;s=Math.round(s/grid)*grid;s=((s%G.steps)+G.steps)%G.steps;pat[i][s]=Math.max(.15,v);savePat();if(i===G.sel)drawRing()}
+
+/* ---------- MIDI ---------- */
+async function midiConnect(){if(!navigator.requestMIDIAccess){alert('This browser has no MIDI support. Use Chrome on the phone or computer.');return}
+  try{G.midi=await navigator.requestMIDIAccess({sysex:false});G.midi.onstatechange=midiList;midiList()}catch(e){uiMidi('MIDI permission was blocked. Allow MIDI for this app and try again.')}}
+function midiList(){if(!G.midi)return;const ins=[...G.midi.inputs.values()],outs=[...G.midi.outputs.values()];
+  ins.forEach(i=>i.onmidimessage=e=>midiIn(e,i));
+  const sel=$('gnOut');if(sel){const cur=st('gn_out')||'';sel.innerHTML='<option value="">— none —</option>'+outs.map(o=>`<option value="${o.id}" ${o.id===cur?'selected':''}>${o.name}</option>`).join('');G.out=outs.find(o=>o.id===sel.value)||null}
+  uiMidi(ins.length?ins.map(i=>`<span class="gn-dev"><i id="led_${i.id.replace(/\W/g,'')}"></i>${i.name}</span>`).join(''):'No MIDI device found. Plug in your keyboard (USB) and it will show here.')}
+function midiIn(e,dev){const [s,d1,d2]=e.data;const type=s&0xf0,ch=(s&0x0f)+1;const led=$('led_'+dev.id.replace(/\W/g,''));if(led){led.classList.add('on');clearTimeout(led._t);led._t=setTimeout(()=>led.classList.remove('on'),90)}
+  if(ctx().state==='suspended')ctx().resume();
+  if(G.learn&&G.learnTarget&&(type===0xb0||type===0x90)){const key=(type===0xb0?'cc':'n')+ch+':'+d1;G.map[key]=G.learnTarget;st('gn_map',JSON.stringify(G.map));learnDone(key);return}
+  if(type===0xb0){const key='cc'+ch+':'+d1,tgt=G.map[key];if(tgt){applyTarget(tgt,d2/127);return}if(d1===1){G.mod=d2/127;applyMod()}if(d1===64&&d2<64){/*sustain*/}return}
+  if(type===0xe0){G.bend=((d2<<7|d1)-8192)/8192;applyBend();return}
+  const isPad=ch===10||(/launchkey/i.test(dev.name)&&ch===10);
+  if(type===0x90&&d2>0){const key='n'+ch+':'+d1;if(G.map[key]){applyTarget(G.map[key],1);return}
+    if(isPad){const i=(d1-36)%16;if(i>=0){playPad(i,d2/127);selPad(i,true)}}else noteOn(d1,d2/127)}
+  else if(type===0x80||(type===0x90&&d2===0)){if(isPad){const i=(d1-36)%16;if(i>=0)padRelease(i)}else noteOff(d1)}
+  else if(type===0xa0&&isPad){const i=(d1-36)%16;padLit(i,d2/127,undefined,true)}}
+function applyTarget(t,n){if(t.startsWith('p:')){const p=PARAMS.find(x=>x.k===t.slice(2));setParam(p.k,denorm(p,n))}
+  else if(n>.5){if(t==='play')G.playing?stop():play();else if(t==='stop')stop();else if(t==='rec')toggleRec();else if(t==='click')toggleClick();else if(t==='undo')undo()}}
+function panic(){for(let m=0;m<128;m++)noteOff(m);if(G.out)for(let c=0;c<16;c++)try{G.out.send([0xb0+c,123,0])}catch(e){}}
+
+/* ---------- MIDI file export (for Logic) ---------- */
+function exportMidi(){const tpq=96,ev=[];const vlq=n=>{const b=[n&0x7f];while(n>>=7)b.unshift((n&0x7f)|0x80);return b};
+  const notes=[];for(let i=0;i<16;i++)for(let s=0;s<G.steps;s++)if(pat[i][s])notes.push({t:s*tpq/4,n:36+i,v:Math.round(pat[i][s]*127)});
+  const evs=[];notes.forEach(n=>{evs.push({t:n.t,d:[0x99,n.n,n.v]});evs.push({t:n.t+tpq/8,d:[0x89,n.n,0]})});evs.sort((a,b)=>a.t-b.t);
+  const us=Math.round(60000000/G.bpm);let trk=[0,0xff,0x51,3,us>>16&255,us>>8&255,us&255, 0,0xff,0x58,4,4,2,24,8];let last=0;
+  evs.forEach(e=>{trk.push(...vlq(e.t-last),...e.d);last=e.t});trk.push(...vlq(G.steps*tpq/4-last),0xff,0x2f,0);
+  const head=[0x4d,0x54,0x68,0x64,0,0,0,6,0,0,0,1,0,tpq],L=trk.length,tr=[0x4d,0x54,0x72,0x6b,L>>>24&255,L>>16&255,L>>8&255,L&255];
+  const blob=new Blob([new Uint8Array([...head,...tr,...trk])],{type:'audio/midi'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='Zion Genesis beat '+G.bpm+'bpm.mid';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+
+/* ---------- your own sounds on pads (saved on this device) ---------- */
+function db(){return new Promise((res,rej)=>{const r=indexedDB.open('zion-genesis',1);r.onupgradeneeded=()=>r.result.createObjectStore('pads');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
+async function dbPut(k,v){const d=await db();return new Promise(r=>{const t=d.transaction('pads','readwrite');t.objectStore('pads').put(v,k);t.oncomplete=r})}
+async function dbGet(k){const d=await db();return new Promise(r=>{const q=d.transaction('pads').objectStore('pads').get(k);q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)})}
+async function loadFile(i,file){const ab=await file.arrayBuffer();try{const buf=await ctx().decodeAudioData(ab.slice(0));pads[i].buf=buf;pads[i].name=file.name.replace(/\.[^.]+$/,'').slice(0,22);pads[i].mode=buf.duration>4?'loop':'oneshot';
+  await dbPut('pad'+i,{ab,name:pads[i].name,mode:pads[i].mode});renderPads();selPad(i)}catch(e){alert('That file could not be read. Try WAV, MP3 or M4A.')}}
+async function restorePads(){for(let i=0;i<16;i++){try{const r=await dbGet('pad'+i);if(r&&r.ab){pads[i].buf=await ctx().decodeAudioData(r.ab.slice(0));pads[i].name=r.name;pads[i].mode=r.mode||'oneshot'}}catch(e){}}renderPads()}
+async function clearPad(i){pads[i].buf=null;const d=PADDEF[i];pads[i].name=d[0];pads[i].mode='oneshot';stopLoop(i);try{await dbPut('pad'+i,null)}catch(e){}renderPads();selPad(i)}
+
+/* ---------- persistence ---------- */
+function savePat(){st('gn_pat',JSON.stringify(pat))}
+function saveSet(){st('gn_set',JSON.stringify({P:G.P,bpm:G.bpm,swing:G.swing,quant:G.quant}))}
+const UNDO=[];function snap(){UNDO.push(JSON.stringify(pat));if(UNDO.length>40)UNDO.shift()}
+function undo(){const s=UNDO.pop();if(s){pat=JSON.parse(s);savePat();drawRing();renderPads()}}
+function loadSaved(){try{const p=JSON.parse(st('gn_pat')||'null');if(p&&p.length===16)pat=p}catch(e){}
+  if(!st('gn_pat')){[0,4,8,12].forEach(s=>pat[0][s]=1);[4,12].forEach(s=>pat[1][s]=.9);for(let s=0;s<16;s+=2)pat[2][s]=s%4?.5:.8}
+  try{const s=JSON.parse(st('gn_set')||'null');if(s){Object.assign(G.P,s.P||{});G.bpm=s.bpm||90;G.swing=s.swing||0;G.quant=s.quant||16}}catch(e){}
+  try{G.map=JSON.parse(st('gn_map')||'{}')}catch(e){G.map={}}}
+
+/* ---------- UI ---------- */
+function build(){if(G.built)return;G.built=true;loadSaved();const root=$('genesisRoot');
+  root.innerHTML=`
+<div class="gn-head">
+  <div class="gn-globe" aria-hidden="true"><span class="gn-ring r1"></span><span class="gn-ring r2"></span></div>
+  <div class="gn-title"><div class="gn-name">ZION SOUND GENESIS</div><div class="gn-sub">FREQUENCY CREATOR · SOUND DESIGN · RHYTHM · COMPOSITION</div></div>
+  <img class="gn-ankh" src="ankh.svg" alt="ankh">
+  <div class="gn-jah"><div class="gn-aura"></div><img src="intro-fig.webp" alt="Jah Rasta"><span class="gn-sig">Jah Rasta</span></div>
+</div>
+<div class="gn-bar">
+  <div class="gn-tr"><button id="gnRew" title="Back to start">⏮</button><button id="gnStop" title="Stop">■</button><button id="gnPlay" class="play" title="Play">▶</button><button id="gnRec" class="rec" title="Record pads into the beat">●</button><button id="gnCyc" title="Cycle" class="on">⟲</button><button id="gnClick" title="Metronome">𝅘𝅥</button></div>
+  <div class="gn-lcd"><div><b id="gnPos">1.1.1</b><small>BAR · BEAT · DIV</small></div><div><b><input id="gnBpm" type="number" min="40" max="240" value="90"></b><small>BPM</small></div><div><b id="gnKey">C</b><small>KEY</small></div><div><b>4/4</b><small>TIME</small></div><div><b id="gnRef">A 440</b><small>REFERENCE</small></div></div>
+  <div class="gn-meter"><canvas id="gnMeter" width="120" height="28"></canvas></div>
+</div>
+<div class="gn-midi">
+  <button id="gnMidi" class="gn-btn">🎹 Connect MIDI</button><div id="gnDevs" class="gn-devs">Plug in your Launchkey or Yamaha with a USB cable, then tap Connect MIDI.</div>
+  <label class="gn-lbl">Send to <select id="gnOut"><option value="">— none —</option></select></label>
+  <label class="gn-chk"><input type="checkbox" id="gnEcho"> keys also play it</label>
+  <label class="gn-lbl">Mic / interface in <select id="gnIn"><option value="">Phone mic (default)</option></select></label>
+  <button id="gnLearn" class="gn-btn">🎛 MIDI Learn</button><button id="gnPanic" class="gn-btn" title="Stop all stuck notes">⛔ Panic</button>
+</div>
+<div class="gn-learnbar" id="gnLearnBar" hidden>MIDI Learn: tap a knob or a transport button on screen, then turn or press the control on your keyboard. <button class="gn-btn" id="gnLearnEnd">Done</button></div>
+<div class="gn-grid">
+ <section class="gn-card gn-perf">
+  <div class="gn-ct"><span>PERFORMANCE PADS</span><small>Launchkey pads (drum mode) play these · harder hit = brighter glow</small></div>
+  <div class="gn-pads" id="gnPads"></div>
+  <div class="gn-padedit" id="gnPadEdit"></div>
+ </section>
+ <section class="gn-card gn-seq">
+  <div class="gn-ct"><span>ZION RING SEQUENCER</span><small id="gnSeqFor"></small></div>
+  <div class="gn-ringwrap"><canvas id="gnRing" width="320" height="320"></canvas></div>
+  <div class="gn-row">
+   <label class="gn-lbl">Swing <input id="gnSwing" type="range" min="0" max="0.6" step="0.01"></label>
+   <label class="gn-lbl">Quantize <select id="gnQuant"><option value="16">1/16</option><option value="8">1/8</option><option value="4">1/4</option></select></label>
+   <button class="gn-btn" id="gnClear">Clear pad</button><button class="gn-btn" id="gnUndo">↶ Undo</button><button class="gn-btn" id="gnExport">⬇ MIDI for Logic</button>
+  </div>
+ </section>
+ <section class="gn-card gn-synth">
+  <div class="gn-ct"><span>FREQUENCY CREATOR · 8 OSCILLATORS</span><small>your keyboard plays this</small></div>
+  <div class="gn-row">
+   <label class="gn-lbl">Wave <select id="gnWave"><option>sine</option><option>triangle</option><option>sawtooth</option><option>square</option></select></label>
+   <label class="gn-lbl">Stack <select id="gnStack">${Object.keys(STACKS).map(k=>`<option>${k}</option>`).join('')}</select></label>
+  </div>
+  <canvas id="gnStackView" width="600" height="70"></canvas>
+  <div class="gn-knobs" id="gnKnobs"></div>
+ </section>
+ <section class="gn-card gn-xycard">
+  <div class="gn-ct"><span>XY EFFECTS PAD</span><small>← → filter · ↑ space (reverb)</small></div>
+  <div class="gn-xy" id="gnXY"><i id="gnXYdot"></i><span class="gn-xyl">FILTER →</span><span class="gn-xyt">SPACE ↑</span></div>
+ </section>
+</div>
+<div class="gn-keys" id="gnKeys"></div>`;
+  // transport
+  $('gnPlay').onclick=()=>{G.playing?stop():play()};$('gnStop').onclick=stop;$('gnRew').onclick=()=>{if(G.playing){stop();play()}};
+  $('gnRec').onclick=toggleRec;$('gnClick').onclick=toggleClick;$('gnCyc').onclick=e=>e.currentTarget.classList.toggle('on');
+  const bpm=$('gnBpm');bpm.value=G.bpm;bpm.onchange=()=>{G.bpm=clamp(+bpm.value||90,40,240);bpm.value=G.bpm;if(M.dl)M.dl.delayTime.value=60/G.bpm*.75;saveSet()};
+  $('gnSwing').value=G.swing;$('gnSwing').oninput=e=>{G.swing=+e.target.value;saveSet()};
+  $('gnQuant').value=G.quant;$('gnQuant').onchange=e=>{G.quant=+e.target.value;saveSet()};
+  $('gnClear').onclick=()=>{snap();pat[G.sel].fill(0);savePat();drawRing();renderPads()};$('gnUndo').onclick=undo;$('gnExport').onclick=exportMidi;
+  $('gnMidi').onclick=midiConnect;fillInputs();navigator.mediaDevices&&navigator.mediaDevices.addEventListener&&navigator.mediaDevices.addEventListener('devicechange',fillInputs);
+  $('gnIn').onchange=e=>{if(window.etSetInput)etSetInput(e.target.value)};$('gnPanic').onclick=panic;
+  $('gnOut').onchange=e=>{st('gn_out',e.target.value);G.out=G.midi?[...G.midi.outputs.values()].find(o=>o.id===e.target.value)||null:null};
+  $('gnEcho').checked=st('gn_echo')==='1';G.echo=$('gnEcho').checked;$('gnEcho').onchange=e=>{G.echo=e.target.checked;st('gn_echo',G.echo?'1':'0')};
+  $('gnLearn').onclick=()=>{G.learn=!G.learn;G.learnTarget=null;$('gnLearnBar').hidden=!G.learn;document.body.classList.toggle('gn-learning',G.learn)};
+  $('gnLearnEnd').onclick=()=>$('gnLearn').click();
+  ['gnPlay','gnStop','gnRec','gnClick'].forEach(id=>{$(id).addEventListener('pointerdown',e=>{if(!G.learn)return;e.preventDefault();e.stopImmediatePropagation();G.learnTarget={gnPlay:'play',gnStop:'stop',gnRec:'rec',gnClick:'click'}[id];learnMark($(id))},true)});
+  // synth
+  $('gnWave').value=G.P.wave;$('gnWave').onchange=e=>{G.P.wave=e.target.value;saveSet();drawStack()};
+  $('gnStack').value=G.P.stack;$('gnStack').onchange=e=>{G.P.stack=e.target.value;saveSet();drawStack()};
+  $('gnKnobs').innerHTML=PARAMS.map(p=>`<div class="gn-knob" data-k="${p.k}"><canvas width="84" height="84"></canvas><b>${p.l}</b><small></small></div>`).join('');
+  document.querySelectorAll('.gn-knob').forEach(el=>{drawKnob(el);knobDrag(el)});
+  drawStack();renderPads();selPad(0);buildKeys();xyInit();uiRef();
+  restorePads();meterLoop();}
+async function fillInputs(){const s=$('gnIn');if(!s||!navigator.mediaDevices)return;try{const ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput'&&d.deviceId!=='default');const cur=window.etInput?etInput():'';
+  s.innerHTML='<option value="">Phone / computer mic</option>'+ds.map((d,i)=>`<option value="${d.deviceId}" ${d.deviceId===cur?'selected':''}>${d.label||'Audio input '+(i+1)+' (start the mic once to see names)'}</option>`).join('')}catch(e){}}
+function toggleRec(){G.rec=!G.rec;if(G.rec){snap();if(!G.playing)play()}uiTransport()}
+function toggleClick(){G.click=!G.click;uiTransport()}
+function uiTransport(){if(!G.built)return;$('gnPlay').classList.toggle('on',G.playing);$('gnRec').classList.toggle('on',G.rec);$('gnClick').classList.toggle('on',G.click)}
+function uiStep(s){if(!G.built)return;$('gnPos').textContent=s<0?'1.1.1':`${G.bar+1}.${Math.floor(s/4)+1}.${s%4+1}`;G.ringStep=s;drawRing()}
+function uiMidi(html){const d=$('gnDevs');if(d)d.innerHTML=html}
+function uiRef(){const r=$('gnRef');if(r)r.textContent='A '+(+aRef()).toFixed(aRef()%1?1:0)}
+function renderPads(){const w=$('gnPads');if(!w)return;
+  w.innerHTML=pads.map((p,i)=>`<button class="gn-pad ${i===G.sel?'sel':''} ${p.buf?'smp':''} ${pat[i].some(v=>v)?'has':''}" data-i="${i}" style="--c:${p.col}"><span class="hx"></span><span class="ring"></span><b>${p.name}</b><small>${p.buf?(p.mode==='loop'?'⟲ LOOP':p.mode==='gate'?'HOLD':'ONE SHOT'):'PAD '+(i+1)}</small></button>`).join('');
+  w.querySelectorAll('.gn-pad').forEach(b=>{const i=+b.dataset.i;
+    b.addEventListener('pointerdown',e=>{e.preventDefault();if(ctx().state==='suspended')ctx().resume();const r=b.getBoundingClientRect();const dy=(e.clientY-r.top)/r.height;const v=e.pressure&&e.pressure!==.5?e.pressure:clamp(1.15-dy*.6,.35,1);playPad(i,v);selPad(i,true)});
+    b.addEventListener('pointerup',()=>padRelease(i));b.addEventListener('pointerleave',()=>padRelease(i))})}
+function padLit(i,v,hold,soft){const b=document.querySelector(`.gn-pad[data-i="${i}"]`);if(!b)return;b.style.setProperty('--v',v);
+  if(hold===true){b.classList.add('looping');return}if(hold===false){b.classList.remove('looping');return}
+  if(soft)return;b.classList.remove('hit');void b.offsetWidth;b.classList.add('hit')}
+function selPad(i,quiet){G.sel=i;document.querySelectorAll('.gn-pad').forEach(b=>b.classList.toggle('sel',+b.dataset.i===i));const p=pads[i];
+  $('gnSeqFor').textContent='Pad '+(i+1)+' · '+p.name+' · tap the ring to add or remove a hit';
+  if(!quiet||!$('gnPadEdit').dataset.i||+$('gnPadEdit').dataset.i!==i){const e=$('gnPadEdit');e.dataset.i=i;
+    e.innerHTML=`<b style="color:${p.col}">Pad ${i+1}: ${p.name}</b>
+      <label class="gn-btn gn-file">📂 Put my sound / song here<input type="file" accept="audio/*" hidden></label>
+      ${p.buf?`<select class="gn-mode"><option value="oneshot">One shot</option><option value="loop">Loop (tap on/off)</option><option value="gate">Hold to play</option></select><button class="gn-btn gn-clr">Back to built-in</button>`:''}
+      <label class="gn-lbl">Level <input class="gn-lvl" type="range" min="0" max="1.5" step="0.01" value="${p.gain}"></label>`;
+    e.querySelector('input[type=file]').onchange=ev=>{const f=ev.target.files[0];if(f)loadFile(i,f)};
+    const m=e.querySelector('.gn-mode');if(m){m.value=p.mode;m.onchange=()=>{p.mode=m.value;stopLoop(i);renderPads();dbGet('pad'+i).then(r=>{if(r){r.mode=p.mode;dbPut('pad'+i,r)}})}}
+    const c=e.querySelector('.gn-clr');if(c)c.onclick=()=>clearPad(i);
+    e.querySelector('.gn-lvl').oninput=ev=>{p.gain=+ev.target.value}}
+  drawRing()}
+function drawRing(){const c=$('gnRing');if(!c)return;const x=c.getContext('2d'),W=c.width,cx=W/2,cy=W/2,R=W*.38;x.clearRect(0,0,W,W);
+  const col=pads[G.sel].col;
+  // halo
+  const g=x.createRadialGradient(cx,cy,R*.2,cx,cy,R*1.3);g.addColorStop(0,'rgba(255,201,40,.08)');g.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=g;x.fillRect(0,0,W,W);
+  x.strokeStyle='rgba(41,69,53,.9)';x.lineWidth=2;x.beginPath();x.arc(cx,cy,R,0,7);x.stroke();
+  // other pads as inner dots
+  for(let s=0;s<G.steps;s++){const a=-Math.PI/2+s/G.steps*Math.PI*2;let n=0;for(let i=0;i<16;i++)if(i!==G.sel&&pat[i][s])n++;
+    if(n){x.fillStyle='rgba(130,112,255,'+Math.min(.9,.25+n*.15)+')';x.beginPath();x.arc(cx+Math.cos(a)*R*.62,cy+Math.sin(a)*R*.62,3+n,0,7);x.fill()}}
+  for(let s=0;s<G.steps;s++){const a=-Math.PI/2+s/G.steps*Math.PI*2,px=cx+Math.cos(a)*R,py=cy+Math.sin(a)*R,v=pat[G.sel][s],cur=s===G.ringStep;
+    x.beginPath();x.arc(px,py,v?13:9,0,7);x.fillStyle=v?col:'#0D1712';x.globalAlpha=v?(.45+.55*v):1;x.fill();x.globalAlpha=1;
+    x.lineWidth=cur?4:2;x.strokeStyle=cur?'#F4F5E9':(s%4===0?'#FFC928':'#294535');x.stroke();
+    if(v&&cur){x.shadowColor=col;x.shadowBlur=24;x.beginPath();x.arc(px,py,15,0,7);x.strokeStyle=col;x.stroke();x.shadowBlur=0}}
+  if(G.ringStep>=0){const a=-Math.PI/2+G.ringStep/G.steps*Math.PI*2;x.strokeStyle='rgba(255,201,40,.55)';x.lineWidth=2;x.beginPath();x.moveTo(cx,cy);x.lineTo(cx+Math.cos(a)*R*.9,cy+Math.sin(a)*R*.9);x.stroke()}
+  x.fillStyle='#F4F5E9';x.font='700 15px system-ui';x.textAlign='center';x.fillText(pads[G.sel].name,cx,cy-4);x.font='12px system-ui';x.fillStyle='#FFC928';x.fillText(G.bpm+' BPM · swing '+Math.round(G.swing*100)+'%',cx,cy+16);
+  if(!c._wired){c._wired=true;c.addEventListener('pointerdown',e=>{const r=c.getBoundingClientRect(),mx=(e.clientX-r.left)/r.width*W-cx,my=(e.clientY-r.top)/r.height*W-cy;const d=Math.hypot(mx,my);if(d<R*.7||d>R*1.3)return;
+    let a=Math.atan2(my,mx)+Math.PI/2;if(a<0)a+=Math.PI*2;const s=Math.round(a/(Math.PI*2)*G.steps)%G.steps;snap();pat[G.sel][s]=pat[G.sel][s]?0:.9;if(pat[G.sel][s])playPad(G.sel,.9);savePat();drawRing();renderPads()})}}
+function drawStack(){const c=$('gnStackView');if(!c)return;const x=c.getContext('2d'),W=c.width,H=c.height;x.clearRect(0,0,W,H);const st_=STACKS[G.P.stack];
+  const cols=['#FF3434','#FFC928','#00FF85','#8270FF','#FF3434','#FFC928','#00FF85','#8270FF'];
+  st_.forEach(([r,a],i)=>{const bw=W/8-10,bx=i*(W/8)+5,bh=a*(H-22);x.fillStyle=cols[i];x.globalAlpha=.85;x.fillRect(bx,H-16-bh,bw,bh);x.globalAlpha=1;x.fillStyle='#F4F5E9';x.font='11px system-ui';x.textAlign='center';x.fillText('×'+(Math.round(r*100)/100),bx+bw/2,H-3)});
+  for(let i=st_.length;i<8;i++){const bx=i*(W/8)+5;x.strokeStyle='#294535';x.strokeRect(bx,H-30,W/8-10,14)}}
+function drawKnob(el){const p=PARAMS.find(q=>q.k===el.dataset.k),v=G.P[p.k],n=norm(p,v),c=el.querySelector('canvas'),x=c.getContext('2d'),W=c.width,cx=W/2,cy=W/2,R=W*.38;x.clearRect(0,0,W,W);
+  const a0=Math.PI*.75,a1=a0+Math.PI*1.5*n;x.lineCap='round';x.lineWidth=7;x.strokeStyle='#172a20';x.beginPath();x.arc(cx,cy,R,a0,a0+Math.PI*1.5);x.stroke();
+  const gr=x.createLinearGradient(0,W,W,0);gr.addColorStop(0,'#FF3434');gr.addColorStop(.5,'#FFC928');gr.addColorStop(1,'#00FF85');x.strokeStyle=gr;x.shadowColor='#FFC928';x.shadowBlur=10;x.beginPath();x.arc(cx,cy,R,a0,a1);x.stroke();x.shadowBlur=0;
+  x.fillStyle='#0b1510';x.beginPath();x.arc(cx,cy,R*.62,0,7);x.fill();x.strokeStyle='#F4F5E9';x.lineWidth=3;x.beginPath();x.moveTo(cx+Math.cos(a1)*R*.2,cy+Math.sin(a1)*R*.2);x.lineTo(cx+Math.cos(a1)*R*.55,cy+Math.sin(a1)*R*.55);x.stroke();
+  el.querySelector('small').textContent=fmt(p,v);const mapped=Object.keys(G.map).find(k=>G.map[k]==='p:'+p.k);el.classList.toggle('mapped',!!mapped)}
+function knobDrag(el){let y0=0,n0=0;const p=PARAMS.find(q=>q.k===el.dataset.k);
+  el.addEventListener('pointerdown',e=>{if(G.learn){G.learnTarget='p:'+p.k;learnMark(el);return}el.setPointerCapture(e.pointerId);y0=e.clientY;n0=norm(p,G.P[p.k]);el.classList.add('drag')});
+  el.addEventListener('pointermove',e=>{if(!el.classList.contains('drag'))return;setParam(p.k,denorm(p,n0+(y0-e.clientY)/160))});
+  el.addEventListener('pointerup',()=>el.classList.remove('drag'));el.addEventListener('dblclick',()=>{})}
+function learnMark(el){document.querySelectorAll('.gn-learn-on').forEach(x=>x.classList.remove('gn-learn-on'));el.classList.add('gn-learn-on');$('gnLearnBar').firstChild.textContent='Now turn a knob or press a button on your keyboard… '}
+function learnDone(key){document.querySelectorAll('.gn-learn-on').forEach(x=>x.classList.remove('gn-learn-on'));$('gnLearnBar').firstChild.textContent='Linked ✓ ('+key+'). Tap another control to link, or Done. ';G.learnTarget=null;document.querySelectorAll('.gn-knob').forEach(drawKnob)}
+function buildKeys(){const k=$('gnKeys');let h='';const lo=48,hi=84;for(let m=lo;m<=hi;m++){const b=[1,3,6,8,10].includes(m%12);h+=`<div class="gk ${b?'bk':'wk'}" data-m="${m}">${m%12===0?'<span>C'+(m/12-1)+'</span>':''}</div>`}k.innerHTML=h;
+  k.querySelectorAll('.gk').forEach(el=>{const m=+el.dataset.m;el.addEventListener('pointerdown',e=>{e.preventDefault();if(ctx().state==='suspended')ctx().resume();noteOn(m,.8)});['pointerup','pointerleave'].forEach(ev=>el.addEventListener(ev,()=>{if(G.voices.has(m))noteOff(m)}))})}
+function keyLit(m,on){const el=document.querySelector(`.gk[data-m="${m}"]`);if(el)el.classList.toggle('on',on);if(on){const kk=$('gnKey');if(kk)kk.textContent=NN[m%12]}}
+function xyInit(){const p=$('gnXY'),d=$('gnXYdot');const set=(e)=>{const r=p.getBoundingClientRect(),nx=clamp((e.clientX-r.left)/r.width,0,1),ny=clamp((e.clientY-r.top)/r.height,0,1);
+  d.style.left=nx*100+'%';d.style.top=ny*100+'%';ctx();const f=80*Math.pow(18000/80,nx);M.filt.frequency.setTargetAtTime(f,G.ctx.currentTime,.02);M.vSend.gain.setTargetAtTime((1-ny)*.9,G.ctx.currentTime,.03);M.dSend.gain.setTargetAtTime((1-ny)*.5,G.ctx.currentTime,.03)};
+  p.addEventListener('pointerdown',e=>{p.setPointerCapture(e.pointerId);p.classList.add('on');set(e)});p.addEventListener('pointermove',e=>{if(p.classList.contains('on'))set(e)});
+  p.addEventListener('pointerup',()=>{p.classList.remove('on');ctx();M.filt.frequency.setTargetAtTime(18000,G.ctx.currentTime,.2);M.vSend.gain.setTargetAtTime(G.P.reverb,G.ctx.currentTime,.2);M.dSend.gain.setTargetAtTime(G.P.delay,G.ctx.currentTime,.2);d.style.left='100%';d.style.top='100%'})}
+function meterLoop(){const c=$('gnMeter');if(!c)return;const x=c.getContext('2d');const buf=new Uint8Array(1024);
+  (function f(){if(!G.on){G.meterRaf=0;return}G.meterRaf=requestAnimationFrame(f);if(!G.ctx)return;M.ana.getByteTimeDomainData(buf);let pk=0;for(const v of buf)pk=Math.max(pk,Math.abs(v-128));const lv=pk/128;
+    x.clearRect(0,0,c.width,c.height);const n=20;for(let i=0;i<n;i++){x.fillStyle=i/n<lv?(i<12?'#00FF85':i<17?'#FFC928':'#FF3434'):'#16261d';x.fillRect(i*6,4,4,c.height-8)}})()}
+
+/* ---------- power from the System Dock ---------- */
+function setOn(on){if(on===G.on&&G.built)return;G.on=on;if(on){build();uiRef();if(G.ctx&&G.ctx.state==='suspended')G.ctx.resume();if(!G.meterRaf)meterLoop()}else{stop();panic();Object.keys(G.loops).forEach(k=>k[0]==='g'?padRelease(+k.slice(1)):stopLoop(+k));if(G.ctx&&G.ctx.state==='running')G.ctx.suspend()}}
+window.Genesis={setOn,get on(){return G.on},build,playPad,noteOn,noteOff,_midi:(d,name)=>midiIn({data:d},{name:name||'Launchkey 25 MK4',id:'test'}),_state:()=>({playing:G.playing,step:G.step,voices:G.voices.size,map:G.map,P:G.P,pat0:pat[0].join(''),pat3:pat[3].join('')})};
+})();

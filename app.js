@@ -1119,7 +1119,7 @@ async function start(){
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){$('status').textContent='Microphone unavailable here. Open this page in Chrome.';return}
   try{
     $('status').textContent='Asking for microphone permission…';
-    stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    stream=await navigator.mediaDevices.getUserMedia({audio:Object.assign({echoCancellation:false,noiseSuppression:false,autoGainControl:false},(()=>{const d=store('rl_indev');return d?{deviceId:{ideal:d}}:{}})())});
     ctx=new (window.AudioContext||window.webkitAudioContext)();await ctx.resume();
     src=ctx.createMediaStreamSource(stream);an=ctx.createAnalyser();an.fftSize=8192;an.smoothingTimeConstant=.5;src.connect(an);
     td=new Float32Array(an.fftSize);fd=new Float32Array(an.frequencyBinCount);running=true;
@@ -1548,6 +1548,7 @@ const SYSDEF=[
  {id:'teacher',label:'Teacher · Match',icon:'🎓',g:'Teaching',help:'teacher'},
  {id:'plate',label:'Sand Plate',icon:'🏖️',g:'Visual',help:'sound',tab:'v-sound'},
  {id:'scope',label:'Waveform & Spectrum',icon:'📈',g:'Visual',help:'wave',tab:'v-sound'},
+ {id:'genesis',label:'Sound Genesis',icon:'🎹',g:'Create',help:null,tab:'v-genesis'},
  {id:'drone',label:'Meditation Sound',icon:'🎵',g:'Sound',help:null,audio:true}
 ];
 const SYS={};const SYSEL={};
@@ -1567,7 +1568,7 @@ function sysFind(){
   // pull body figure + healing map out of the coach so each is its own machine
   const coach=$('coach'),fig=$('fig')&&$('fig').closest('.panel'),hm=$('hmPanel');
   if(coach&&fig&&coach.contains(fig))coach.after(fig);if(fig&&hm&&coach&&coach.contains(hm))fig.after(hm);
-  Object.keys(SYSEL).forEach(k=>delete SYSEL[k]);Object.assign(SYSEL,{tuner:tw,coach,body:fig,healing:hm,journal:$('cjPanel'),study:$('study'),trail:$('trail')&&$('trail').closest('.panel'),ladder:P(/Harmonic ladder|Resonance layers/),bands:$('bands')&&$('bands').closest('.panel'),teacher:P(/^Teacher/),plate:P(/sand plate/i),scope:$('wave')&&$('wave').closest('.panel')});
+  Object.keys(SYSEL).forEach(k=>delete SYSEL[k]);Object.assign(SYSEL,{tuner:tw,coach,body:fig,healing:hm,journal:$('cjPanel'),study:$('study'),trail:$('trail')&&$('trail').closest('.panel'),ladder:P(/Harmonic ladder|Resonance layers/),bands:$('bands')&&$('bands').closest('.panel'),teacher:P(/^Teacher/),plate:P(/sand plate/i),scope:$('wave')&&$('wave').closest('.panel'),genesis:$('genesisCard')});
   const sp=$('spectrum')&&$('spectrum').closest('.panel');if(sp)SYSEL.scope2=sp;
 }
 function sysNeedsMic(d){return d&&(d.needsMic||d.dep==='tuner'||['plate','scope','teacher'].includes(d.id))}
@@ -1581,6 +1582,7 @@ function sysHeader(id){const d=SYSDEF.find(x=>x.id===id),el=SYSEL[id];if(!el||el
   el.prepend(bar);
 }
 function sysApply(){
+  if(window.Genesis)try{Genesis.setOn(!!(SYS.genesis&&SYS.genesis.on))}catch(e){}
   SYSDEF.forEach(d=>{const s=SYS[d.id];const els=[SYSEL[d.id]];if(d.id==='scope')els.push(SYSEL.scope2);
     els.forEach(el=>{if(el)el.classList.toggle('sys-hidden',!(s.on&&!s.min))});
     const st=document.querySelector(`[data-st="${d.id}"]`);if(st)st.textContent=d.id==='tuner'?(running?'● LISTENING':'○ MIC OFF'):(s.on?'● ON':'')});
@@ -1601,6 +1603,7 @@ const WORKSPACES={
  heal:{label:'🌈 Healing session',sys:['tuner','coach','body','healing','journal']},
  study:{label:'🔬 Practice study',sys:['tuner','coach','journal','study','trail']},
  lab:{label:'📈 Frequency lab',sys:['tuner','ladder','scope','plate']},
+ create:{label:'🎹 Create music',sys:['tuner','genesis']},
  off:{label:'⏻ All off',sys:[]}
 };
 function sysWorkspace(k){const W=WORKSPACES[k];if(k!=='off')wakeVoice();SYSDEF.forEach(d=>{if(d.id==='drone')return;SYS[d.id]={on:W.sys.includes(d.id),min:false}});if(k==='off'){if(running)stop();if(SM.on)smFinish()}sysApply();dockClose();window.scrollTo({top:0,behavior:'smooth'})}
@@ -1675,7 +1678,7 @@ function g2Mode(w){const g=document.querySelector('#v-live .grid2');if(g)g.class
 function lvSoon(){clearTimeout(LV.t);LV.t=setTimeout(lvLayout,200)}
 window.lvLayout=lvLayout;
 addEventListener('resize',lvSoon);
-document.querySelectorAll('nav button[data-v]').forEach(b=>b.addEventListener('click',()=>{if(b.dataset.v==='live')setTimeout(lvLayout,30)}));
+document.querySelectorAll('nav button[data-v]').forEach(b=>b.addEventListener('click',()=>{if(b.dataset.v==='live')setTimeout(lvLayout,30);if(b.dataset.v==='genesis'&&SYS.genesis&&(!SYS.genesis.on||SYS.genesis.min)){SYS.genesis={on:true,min:false};sysApply()}}));
 /* dock chip: off → power on + go; minimized → restore + go; open but away → go; open and on screen → minimize */
 function lvOnScreen(el){const r=el.getBoundingClientRect();const top=Math.max(r.top,60),bot=Math.min(r.bottom,innerHeight-70);return bot-top>=60}
 function sysGo(id){const d=SYSDEF.find(x=>x.id===id);if(!d)return;const s=SYS[id];
@@ -1689,7 +1692,8 @@ function sysGo(id){const d=SYSDEF.find(x=>x.id===id);if(!d)return;const s=SYS[id
 function sysFocus(id){const el=SYSEL[id];if(!el)return;const y=el.getBoundingClientRect().top+scrollY-62;
   scrollTo({top:Math.max(0,y),behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
   el.classList.remove('lv-pulse');void el.offsetWidth;el.classList.add('lv-pulse')}
-window.sysGo=sysGo;window.sysFocus=sysFocus;
+window.sysGo=sysGo;
+window.etSetInput=id=>{store('rl_indev',id||'');if(running){stop();setTimeout(()=>start(),250)}};window.etInput=()=>store('rl_indev')||'';window.sysFocus=sysFocus;
 
 /* other tabs: each panel can expand to both sides */
 (function pxInit(){let k=0;
