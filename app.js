@@ -1321,6 +1321,7 @@ function essiSpeak(text,btn){
   const done=()=>{ESSI.speaking=false;ESSI.quietUntil=performance.now()+450;document.querySelectorAll('.essi-play').forEach(b=>b.classList.remove('on'));essiState()};
   speechSynthesis.cancel();ESSI.speaking=true;if(btn)btn.classList.add('on');essiState();say();
 }
+window.essiSpeak=essiSpeak;
 function essiBubble(html,opts={}){return `<div class="essi-bubble${opts.cls?' '+opts.cls:''}"><canvas class="essi-orb" width="72" height="72"></canvas><div class="essi-txt"><div class="essi-who">ESSI${opts.tag?` · <span>${opts.tag}</span>`:''}</div><div class="essi-say">${html}</div></div><button class="essi-play" aria-label="Play ESSI voice" onclick="essiSpeak(this.parentNode.querySelector('.essi-say').innerHTML,this)">▶</button></div>`}
 function essiState(){document.documentElement.dataset.essi=ESSI.speaking?'speaking':(running?'listening':'resting')}
 /* the orb: heartbeat when resting, listening wave from the mic, equalizer while speaking */
