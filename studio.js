@@ -42,7 +42,7 @@ function build(){const root=$('genesisRoot');if(!root||!S.on||root.classList.con
   const cc=W.querySelector('#lxCC');[...bar.children].forEach(ch=>cc.appendChild(ch));bar.remove();
   // move Teach + ? to right of control bar
   const cr=W.querySelector('#lxCR2');['gnTeach','gnHelp'].forEach(id=>{const b=$(id);if(b)cr.appendChild(b)});
-  const cv=document.createElement('button');cv.className='lx-ib';cv.title='Classic Genesis view';cv.textContent='⇄';cv.onclick=()=>{st('lx_on','0');location.reload()};cr.appendChild(cv);
+  const cv=document.createElement('button');cv.className='lx-ib';cv.title='Classic Genesis view';cv.textContent='⇄';cv.onclick=()=>{if(confirm('Switch to the classic Genesis view? (You can come back with the 🎛 Studio view button.)')){st('lx_on','0');location.reload()}};cr.appendChild(cv);
   W.after(mean);
   const insp=W.querySelector('#lxInsp');insp.innerHTML=`<div class="lx-ih">Inspector</div><div id="lxRegion"></div><div id="lxStrip"></div><details class="lx-sec" open><summary>MIDI In / Out</summary><div id="lxMidi"></div></details>`;W.querySelector('#lxMidi').appendChild(midi);if(learn)W.querySelector('#lxMidi').appendChild(learn);
   const pane=p=>W.querySelector(`.lx-pane[data-p="${p}"]`);
@@ -207,7 +207,8 @@ addEventListener('keydown',e=>{if(!document.querySelector('.lx-win')||!document.
   else if(k==='q'||k==='Q')quantizeNotes();else if((k==='Backspace'||k==='Delete')&&S.pr.sel)delNote();
   else hit=false;if(hit){e.preventDefault();emit('key',k)}});
 
-function hook(){const g=GN();if(!g||!g.on_){setTimeout(hook,300);return}g.on_(e=>{if(e==='built')setTimeout(build,0)});if(g.G.built)build()}
+function classicBtn(){if(S.on||$('lxBack'))return;const bar=document.querySelector('#genesisRoot .gn-bar');if(!bar)return;const b=document.createElement('button');b.id='lxBack';b.className='gn-btn gn-teach';b.textContent='🎛 Studio view';b.title='Logic-style production screen';b.onclick=()=>{st('lx_on','1');location.reload()};bar.appendChild(b)}
+function hook(){const g=GN();if(!g||!g.on_){setTimeout(hook,300);return}g.on_(e=>{if(e==='built')setTimeout(()=>{build();classicBtn()},0)});if(g.G.built){build();classicBtn()}}
 window.Studio={reveal,lower,toggle,select:selTrack,state:()=>({on:S.on,lib:S.lib,insp:S.insp,lower:S.lower,lowerOpen:S.lowerOpen,sel:S.sel}),enable:()=>{st('lx_on','1');location.reload()}};
 hook();
 })();
