@@ -693,7 +693,7 @@ body.ac-qh #genesisRoot{cursor:help}body.ac-qh #genesisRoot .gn-card,body.ac-qh 
 .lx-lib,.lx-insp{position:relative}.lx-grip{position:absolute;top:0;right:-3px;width:7px;height:100%;cursor:col-resize;z-index:5;background:linear-gradient(90deg,transparent 2px,rgba(255,201,40,.0) 2px,rgba(255,201,40,.0) 5px,transparent 5px)}.lx-grip:hover,.lx-resizing .lx-grip{background:linear-gradient(90deg,transparent 2px,#FFC928 2px,#FFC928 4px,transparent 4px)}
 .lx-hgrip{height:7px;cursor:row-resize;background:linear-gradient(180deg,transparent 2px,#294535 2px,#294535 4px,transparent 4px)}.lx-hgrip:hover{background:linear-gradient(180deg,transparent 2px,#FFC928 2px,#FFC928 4px,transparent 4px)}
 .lx-lbody{height:var(--lowH,auto)}
-.lx-catch.on,#lxFull.on{border-color:#00FF85!important;color:#00FF85!important;box-shadow:0 0 10px -3px #00FF85}
+.lx-catch.held{opacity:.55;border-style:dashed!important}.lx-catch.on,#lxFull.on{border-color:#00FF85!important;color:#00FF85!important;box-shadow:0 0 10px -3px #00FF85}
 .lx-tracks{position:relative}.lx-zf{position:absolute;right:16px;top:44px;z-index:6;background:rgba(5,9,7,.85);border:1px solid #FFC928;color:#FFC928;font:700 12px ui-monospace,monospace;padding:5px 10px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none}.lx-zf.on{opacity:1}
 body.lx-fullview{overflow:hidden}body.lx-fullview #genesisRoot{position:fixed!important;inset:0;z-index:7000;margin:0!important;max-width:none!important;width:100vw!important;height:100vh!important;overflow:auto;border-radius:0!important;background:#050907}
 body.lx-fullview .lx-arr{max-height:none}body.lx-fullview .lx-lib,body.lx-fullview .lx-insp{max-height:calc(100vh - 260px)}
@@ -754,6 +754,16 @@ body.lx-fullview .lx-arr{max-height:none}body.lx-fullview .lx-lib,body.lx-fullvi
 .lx-hd.msel{background:linear-gradient(90deg,rgba(255,201,40,.16),rgba(255,201,40,.04))!important;box-shadow:inset 3px 0 0 #FFC928}
 .lx-dis{opacity:.35;cursor:not-allowed}
 @media (max-width:700px){.lx-live small{display:none}}
+
+/* v76 · marker lane, selection, navigator */
+.lx-hr{height:40px!important}
+.lx-sect{font:800 10.5px ui-monospace,monospace;letter-spacing:.08em;color:#F4F5E9;border:1px solid #2f4a3a;border-radius:7px;padding:4px 8px;white-space:nowrap;background:#07100b}
+.lx-navc{width:min(560px,94vw);background:#0d1611;border:1px solid #FFC928;border-radius:14px;padding:12px;box-shadow:0 30px 80px rgba(0,0,0,.8)}.lx-navc input{width:100%;box-sizing:border-box;background:#050907;border:1px solid #2f4a3a;border-radius:9px;color:#F4F5E9;padding:10px 12px;font-size:15px}
+.lx-navr{max-height:50vh;overflow:auto;margin:8px 0;display:flex;flex-direction:column;gap:2px}.lx-navr button{display:grid;grid-template-columns:26px 1fr;text-align:left;background:none;border:1px solid transparent;border-radius:8px;padding:6px 8px;color:#F4F5E9;cursor:pointer}.lx-navr button span{grid-row:span 2;font-size:16px}.lx-navr button small{color:#8fa596}.lx-navr button.on,.lx-navr button:hover{border-color:#FFC928;background:rgba(255,201,40,.08)}.lx-navc>small{color:#6f8276}
+
+/* v76 · ESSI clarity */
+.ej-src{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0;font-size:12.5px;color:#aab4ab}.ej-src button{border:1px solid #3a3a6a;background:#0c0c18;color:#d6d3ff;border-radius:999px;padding:5px 11px;font:600 12px system-ui;cursor:pointer}.ej-src button.on{background:#8270FF;color:#fff;border-color:#8270FF;box-shadow:0 0 14px -3px #8270FF}
+.ej-int{border:1px solid #8270FF;border-radius:12px;padding:10px 12px;margin:6px 0 10px;background:linear-gradient(90deg,rgba(130,112,255,.16),rgba(130,112,255,.03))}.ej-int small{display:block;font:800 10px system-ui;letter-spacing:.14em;color:#B7A9FF}.ej-int b{display:block;font-size:15px;color:#fff;margin:3px 0}.ej-int span{font-size:12px;color:#aab4ab}
 </style>
 </head>
 <body>
@@ -1010,15 +1020,15 @@ Each station shows its original Sanskrit name in Devanagari script, its spelling
 <footer>Electro Tuner · created by Jah Rasta · One love 🟥🟨🟩</footer>
 </main>
 
-<script src="app.js?v=75"></script>
-<script src="plugins.js?v=75"></script>
-<script src="genesis.js?v=75"></script>
-<script src="genesis-academy.js?v=75"></script>
-<script src="resonance-lab.js?v=75"></script>
-<script src="projects.js?v=75"></script>
-<script src="studio.js?v=75"></script>
-<script src="essi-jam.js?v=75"></script>
-<script src="zion-light.js?v=75"></script>
-<script src="vault.js?v=75"></script>
+<script src="app.js?v=76"></script>
+<script src="plugins.js?v=76"></script>
+<script src="genesis.js?v=76"></script>
+<script src="genesis-academy.js?v=76"></script>
+<script src="resonance-lab.js?v=76"></script>
+<script src="projects.js?v=76"></script>
+<script src="studio.js?v=76"></script>
+<script src="essi-jam.js?v=76"></script>
+<script src="zion-light.js?v=76"></script>
+<script src="vault.js?v=76"></script>
 </body>
 </html>
