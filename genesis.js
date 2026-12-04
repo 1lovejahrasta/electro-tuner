@@ -272,7 +272,7 @@ function playPad(i,v,t,tid){const c=ctx(),p=pads[i],ps=PS(i);let OUT=bus(tid||G.
     if(p.mode==='gate')G.loops['g'+i]={s,g};
   }else{G.tuneF=Math.pow(2,(ps.tune||0)/12);try{drum(p.kind,t,V*p.gain,OUT,(trk_(tid||G.armDrum)||{}).kit)}finally{G.tuneF=1}}
   if(G.offline)return;
-  if(G.rec&&G.playing&&t<=c.currentTime+.01)recordHit(i,v);
+  if(G.rec&&G.playing&&t<=c.currentTime+.01&&(!G.recTo||G.recTo===(tid||G.armDrum)))recordHit(i,v);
   if(G.out&&G.echo&&t<=c.currentTime+.01)try{G.out.send([0x99,36+i,Math.round(v*127)]);G.out.send([0x89,36+i,0],performance.now()+120)}catch(e){}
   const delay=Math.max(0,(t-c.currentTime)*1000);setTimeout(()=>padLit(i,v),delay);if(t<=c.currentTime+.01)ev('pad',{i,v})}
 function launchT(t){if(!G.playing||G.lq==='off'||G.sync==='ext')return t;const c=ctx(),sd=stepDur(),grid=G.lq==='bar'?G.steps:4;const p=(c.currentTime-G.startT)/sd;const nxt=Math.ceil((p+.02)/grid)*grid;return Math.max(t,G.startT+nxt*sd)}
@@ -286,7 +286,7 @@ function noteOn(m,v,t,pb,tid){const c=ctx();t=t||c.currentTime;tid=tid||G.armIns
   // mono / glide: retune the voice already sounding on this track
   if(P.mono){let old=null,ok=null;G.voices.forEach((vo,k)=>{if(vo.tid===tid&&!!vo.pb===!!pb&&k!==key&&!vo.rel0){old=vo;ok=k}});
     if(old){const gl=Math.max(.003,P.glide||0);old.parts.forEach(([o,r])=>o.frequency.setTargetAtTime(f0*r,t,gl/3));if(old.subO)old.subO.frequency.setTargetAtTime(f0/Math.pow(2,P.subOct||1),t,gl/3);old.f0=f0;G.voices.delete(ok);G.voices.set(key,old);old.m=m;
-      if(!pb){keyLit(m,true);if(G.rec&&G.playing)G.held[m]={s:pos16(),v}}return}}
+      if(!pb){keyLit(m,true);if(G.rec&&G.playing&&(!G.recTo||G.recTo===tid))G.held[m]={s:pos16(),v}}return}}
   noteOff(key,t,true);
   const vel=Math.pow(clamp(1-P.vs+P.vs*clamp(v,0,1),0,1),1.3),V=vel*.3;
   const vg=c.createGain(),lp=c.createBiquadFilter(),pan=c.createStereoPanner?c.createStereoPanner():c.createGain();lp.type='lowpass';lp.Q.value=P.res;vg.connect(lp);let tail=lp;if(P.drv>0){const ws=c.createWaveShaper(),k=1+P.drv*24,n=1024,cv=new Float32Array(n);for(let i=0;i<n;i++){const x=i/(n-1)*2-1;cv[i]=Math.tanh(x*k)/Math.tanh(k)*.34}ws.curve=cv;ws.oversample='2x';lp.connect(ws);tail=ws}tail.connect(pan);pan.connect(bus(tid).in);
@@ -309,7 +309,7 @@ function noteOn(m,v,t,pb,tid){const c=ctx();t=t||c.currentTime;tid=tid||G.armIns
   let subO=null;if(P.sub>0){subO=c.createOscillator();const sg=c.createGain();subO.type=P.subWave||'sine';subO.frequency.value=f0/Math.pow(2,P.subOct||1);subO._d=0;sg.gain.value=P.sub*.6;subO.connect(sg);sg.connect(vg);subO.start(t);oscs.push(subO)}
   let nzS=null;if(P.noise>0){nzS=c.createBufferSource();nzS.buffer=noiseBuf(c);nzS.loop=true;const bp=c.createBiquadFilter(),ng=c.createGain();bp.type='bandpass';bp.frequency.value=Math.min(12000,f0*3);bp.Q.value=.8;ng.gain.value=P.noise*.8;nzS.connect(bp);bp.connect(ng);ng.connect(vg);nzS.start(t);oscs.push(nzS)}
   if(P.punch>0){const pk=Math.pow(2,P.punch*2.5),pt=Math.max(.01,P.pdt||.06);parts.forEach(([o,r])=>{o.frequency.setValueAtTime(f0*r*pk,t);o.frequency.exponentialRampToValueAtTime(f0*r,t+pt)});if(subO){const sf=f0/Math.pow(2,P.subOct||1);subO.frequency.setValueAtTime(sf*pk,t);subO.frequency.exponentialRampToValueAtTime(sf,t+pt)}}
-  G.voices.set(key,{vg,lp,oscs,parts,subO,lfo,lg,l2,f0,pb,tid,m,rel:P.release,base,layG});if(!pb)keyLit(m,true);if(G.rec&&G.playing&&!pb)G.held[m]={s:pos16(),v};
+  G.voices.set(key,{vg,lp,oscs,parts,subO,lfo,lg,l2,f0,pb,tid,m,rel:P.release,base,layG});if(!pb)keyLit(m,true);if(G.rec&&G.playing&&!pb&&(!G.recTo||G.recTo===tid))G.held[m]={s:pos16(),v};
   if(!pb&&G.out&&G.echo)try{G.out.send([0x90,m,Math.round(v*127)])}catch(e){}}
 function noteOff(m,t,silent,force){if(G.sus&&!silent&&!force&&G.voices.has(m)){G.susHeld.add(m);return}const c=ctx(),vo=G.voices.get(m);t=t||c.currentTime;if(vo){const r=Math.max(.02,vo.rel!=null?vo.rel:G.P.release);vo.rel0=1;vo.vg.gain.cancelScheduledValues(t);vo.vg.gain.setValueAtTime(Math.max(.0001,vo.vg.gain.value),t);vo.vg.gain.setTargetAtTime(.0001,t,r/4);if(vo.layG){vo.layG.gain.cancelScheduledValues(t);vo.layG.gain.setValueAtTime(Math.max(.0001,vo.layG.gain.value),t);vo.layG.gain.setTargetAtTime(.0001,t,r/4)}const end=t+r*1.6+.05;vo.oscs.forEach(o=>{try{o.stop(end)}catch(e){}});try{vo.lfo.stop(end)}catch(e){}if(vo.l2)try{vo.l2.stop(end)}catch(e){}G.voices.delete(m)}
   if(!silent&&G.held[m]){const h=G.held[m];G.notes.push({s:h.s,len:Math.max(.25,pos16()-h.s),m,v:h.v});delete G.held[m];ensureRegions(trk_(G.armInst));dirtyEv(G.armInst);uiLink();saveTracks();ev('dirty')}
