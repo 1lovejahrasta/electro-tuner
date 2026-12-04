@@ -40,6 +40,14 @@ const STACKS={
  'Bowl (inharmonic)':[[1,1],[2.71,.5],[5.2,.3],[8.4,.15]],
  'Earth (Year:Day)':[[1,1],[194.18/136.1,.6],[2,.3]]};
 
+/* ---------- mixer tracks (like Logic channel strips) ---------- */
+const TRACKS=['drums','keys','song','essi','lab'];
+G.mix=(()=>{let m={};try{m=JSON.parse(st('gn_mix')||'{}')}catch(e){}TRACKS.forEach(k=>m[k]=Object.assign({vol:k==='essi'?.7:1,pan:0,mute:false,solo:false},m[k]||{}));return m})();
+G.cyc=(()=>{try{return JSON.parse(st('gn_cyc')||'null')||{on:false,s:0,e:4}}catch(e){return {on:false,s:0,e:4}}})();G.from=0;
+function applyMix(m,noMute){m=m||M;if(!m||!m.trk)return;const anySolo=TRACKS.some(k=>G.mix[k].solo);TRACKS.forEach(k=>{const x=G.mix[k],t=m.trk[k];const on=noMute||(!x.mute&&(!anySolo||x.solo));
+  t.in.gain.value=on?x.vol*x.vol:0;if(t.p.pan)t.p.pan.value=x.pan})}
+function setMix(k,prop,v){G.mix[k][prop]=v;st('gn_mix',JSON.stringify(G.mix));applyMix();ev('mix',{k,prop,v})}
+function arrBars(){const kl=G.notes.reduce((a,n)=>Math.max(a,n.s+n.len),0);const sl=G.song&&G.song.buf?G.song.buf.duration/(60/G.song.bpm*4):0;return Math.max(1,Math.ceil(kl/G.steps),Math.ceil(sl))}
 /* ---------- events (the Teacher listens to these) ---------- */
 const EV=[];function ev(n,d){if(G.offline)return;EV.forEach(f=>{try{f(n,d)}catch(e){}})}
 G.sus=false;G.susHeld=new Set();G.oct=0;G.lq=st('gn_lq')||'bar';G.bank=st('gn_bank')||'A';
@@ -61,7 +69,8 @@ function chain(c){
   shaper.connect(vSend);vSend.connect(verb);verb.connect(master);
   shaper.connect(dSend);dSend.connect(dl);dl.connect(fb);fb.connect(dl);dl.connect(master);
   master.connect(ana);ana.connect(c.destination);
-  return {bus,filt,shaper,vSend,dSend,dl,master,ana}}
+  const trk={};TRACKS.forEach(k=>{const g=c.createGain(),p=c.createStereoPanner?c.createStereoPanner():c.createGain(),a=c.createAnalyser();a.fftSize=512;g.connect(p);p.connect(bus);p.connect(a);trk[k]={in:g,p,a}});
+  const m={bus,filt,shaper,vSend,dSend,dl,master,ana,trk};applyMix(m);return m}
 function irBuf(c,sec){const n=Math.floor(c.sampleRate*sec),b=c.createBuffer(2,n,c.sampleRate);
   for(let ch=0;ch<2;ch++){const d=b.getChannelData(ch);let lp=0;for(let i=0;i<n;i++){const t=i/c.sampleRate;lp=lp*.6+(Math.random()*2-1)*.4;d[i]=lp*Math.exp(-2.6*t)*(t<.03?t/.03:1)}}return b}
 function setDrive(sh,amt){const k=amt*60,n=1024,cv=new Float32Array(n);for(let i=0;i<n;i++){const x=i/(n-1)*2-1;cv[i]=k?(1+k)*x/(1+k*Math.abs(x)):x}sh.curve=cv}
@@ -69,7 +78,7 @@ function noiseBuf(c){if(M.noise)return M.noise;const n=c.sampleRate,b=c.createBu
 function env(g,t,a,peak,dec){g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(Math.max(.0002,peak),t+a);g.gain.exponentialRampToValueAtTime(.0001,t+a+dec)}
 
 /* built-in pad sounds (synthesized, so they work offline with no samples) */
-function drum(kind,t,v){const c=ctx(),out=M.bus,g=c.createGain();g.connect(out);const V=v;
+function drum(kind,t,v){const c=ctx(),out=M.trk.drums.in,g=c.createGain();g.connect(out);const V=v;
   const osc=(type,f)=>{const o=c.createOscillator();o.type=type;o.frequency.setValueAtTime(f,t);return o};
   const nz=()=>{const s=c.createBufferSource();s.buffer=noiseBuf(c);return s};
   const stopAt=(n,d)=>{n.start(t);n.stop(t+d+.05)};
@@ -93,8 +102,8 @@ function drum(kind,t,v){const c=ctx(),out=M.bus,g=c.createGain();g.connect(out);
   }}
 function playPad(i,v,t){const c=ctx(),p=pads[i];t=t||c.currentTime;v=clamp(v==null?.9:v,0,1);const V=Math.pow(v,1.4);
   if(p.buf){
-    if(p.mode==='loop'){if(G.loops[i]){stopLoop(i);return}const s=c.createBufferSource(),g=c.createGain();s.buffer=p.buf;s.loop=true;g.gain.value=V*p.gain;s.connect(g);g.connect(M.bus);t=launchT(t);s.start(t);G.loops[i]={s,g};padLit(i,v,true);return}
-    const s=c.createBufferSource(),g=c.createGain();s.buffer=p.buf;g.gain.value=V*p.gain;s.connect(g);g.connect(M.bus);s.start(t);
+    if(p.mode==='loop'){if(G.loops[i]){stopLoop(i);return}const s=c.createBufferSource(),g=c.createGain();s.buffer=p.buf;s.loop=true;g.gain.value=V*p.gain;s.connect(g);g.connect(M.trk.drums.in);t=launchT(t);s.start(t);G.loops[i]={s,g};padLit(i,v,true);return}
+    const s=c.createBufferSource(),g=c.createGain();s.buffer=p.buf;g.gain.value=V*p.gain;s.connect(g);g.connect(M.trk.drums.in);s.start(t);
     if(p.mode==='gate')G.loops['g'+i]={s,g};
   }else drum(p.kind,t,V*p.gain);
   if(G.offline)return;
@@ -107,17 +116,17 @@ function stopLoop(i){const l=G.loops[i];if(!l)return;try{l.g.gain.setTargetAtTim
 function padRelease(i){const l=G.loops['g'+i];if(l){try{l.g.gain.setTargetAtTime(0,ctx().currentTime,.03);l.s.stop(ctx().currentTime+.2)}catch(e){}delete G.loops['g'+i]}}
 
 /* ---------- Frequency Creator synth (8 oscillators per voice) ---------- */
-function noteOn(m,v,t){const c=ctx();t=t||c.currentTime;G.susHeld.delete(m);noteOff(m,t,true);setTimeout(()=>ev('note',{m}),0);
+function noteOn(m,v,t,pb){const c=ctx();t=t||c.currentTime;G.susHeld.delete(m);noteOff(m,t,true);if(!pb)setTimeout(()=>ev('note',{m,v}),0);
   const P=G.P,f0=mtof(m),stack=STACKS[P.stack]||STACKS.Pure,vg=c.createGain(),lp=c.createBiquadFilter();
-  lp.type='lowpass';lp.frequency.value=P.cutoff;lp.Q.value=P.res;vg.connect(lp);lp.connect(M.bus);
+  lp.type='lowpass';lp.frequency.value=P.cutoff;lp.Q.value=P.res;vg.connect(lp);lp.connect(M.trk.keys.in);
   const V=Math.pow(clamp(v,0,1),1.3)*.32;vg.gain.setValueAtTime(.0001,t);vg.gain.exponentialRampToValueAtTime(Math.max(.0002,V),t+Math.max(.003,P.attack));
   const lfo=c.createOscillator(),lg=c.createGain();lfo.frequency.value=5.5;lg.gain.value=G.mod*f0*.012;lfo.connect(lg);lfo.start(t);
   const oscs=stack.slice(0,8).map(([r,a])=>{const o=c.createOscillator(),g=c.createGain();o.type=P.wave;o.frequency.value=f0*r;o.detune.value=G.bend*200;g.gain.value=a/stack.length*1.6;lg.connect(o.frequency);o.connect(g);g.connect(vg);o.start(t);return o});
-  G.voices.set(m,{vg,lp,oscs,lfo,lg,f0});keyLit(m,true);if(G.rec&&G.playing)G.held[m]={s:pos16(),v};
+  G.voices.set(m,{vg,lp,oscs,lfo,lg,f0,pb});keyLit(m,true);if(G.rec&&G.playing&&!pb)G.held[m]={s:pos16(),v};
   if(G.out&&G.echo)try{G.out.send([0x90,m,Math.round(v*127)])}catch(e){}}
 function noteOff(m,t,silent,force){if(G.sus&&!silent&&!force&&G.voices.has(m)){G.susHeld.add(m);return}const c=ctx(),vo=G.voices.get(m);t=t||c.currentTime;if(vo){const r=G.P.release;vo.vg.gain.cancelScheduledValues(t);vo.vg.gain.setValueAtTime(Math.max(.0001,vo.vg.gain.value),t);vo.vg.gain.exponentialRampToValueAtTime(.0001,t+r);vo.oscs.forEach(o=>o.stop(t+r+.05));vo.lfo.stop(t+r+.05);G.voices.delete(m)}
   if(!silent&&G.held[m]){const h=G.held[m];G.notes.push({s:h.s,len:Math.max(.25,pos16()-h.s),m,v:h.v});delete G.held[m];uiLink()}
-  if(!silent&&!G.offline){keyLit(m,false);if(G.out&&G.echo)try{G.out.send([0x80,m,0])}catch(e){}}}
+  if(!silent&&!G.offline){keyLit(m,false);ev('noteoff',{m});if(G.out&&G.echo)try{G.out.send([0x80,m,0])}catch(e){}}}
 function susSet(on){G.sus=on;if(!on){G.susHeld.forEach(m=>noteOff(m,0,false,true));G.susHeld.clear()}const b=$('gnSus');if(b)b.classList.toggle('on',on);ev('sus',on)}
 function applyBend(){G.voices.forEach(vo=>vo.oscs.forEach(o=>o.detune.setTargetAtTime(G.bend*200,ctx().currentTime,.01)))}
 function applyMod(){G.voices.forEach(vo=>vo.lg.gain.setTargetAtTime(G.mod*vo.f0*.012,ctx().currentTime,.02))}
@@ -137,18 +146,21 @@ function denorm(p,n){n=clamp(n,0,1);return p.log?p.min*Math.pow(p.max/p.min,n):p
 function fmt(p,v){return p.u==='Hz'?(v>=1000?(v/1000).toFixed(1)+'k':Math.round(v))+' Hz':p.u==='s'?(v<1?Math.round(v*1000)+' ms':v.toFixed(1)+' s'):Math.round(v*100)+'%'}
 
 /* ---------- timeline position (16th notes since bar 1) ---------- */
-function pos16(){if(!G.playing)return 0;if(G.sync==='ext')return G.spp+Math.max(0,G.ticks)/6;return (ctx().currentTime-G.startT)/stepDur()}
+function pos16(){if(!G.playing)return 0;if(G.sync==='ext')return G.spp+Math.max(0,G.ticks)/6;return G.bar*G.steps+Math.max(0,G.step)+Math.min(1,Math.max(0,(ctx().currentTime-(G.stepT||0))/stepDur()))}
 /* ---------- sequencer ---------- */
 function stepDur(){return 60/G.bpm/4}
-function schedule(){const c=ctx();while(G.nextT<c.currentTime+.12){G.step=(G.step+1)%G.steps;const s=G.step;let t=G.nextT;if(s%2===1)t+=stepDur()*G.swing*.5;
+function schedule(){const c=ctx();while(G.nextT<c.currentTime+.12){if(G.step===G.steps-1||G.step<0){if(G.cyc.on&&G.cyc.e>G.cyc.s&&G.bar>=G.cyc.e){G.bar=G.cyc.s;songStart(G.nextT,G.bar*G.steps)}}
+    G.step=(G.step+1)%G.steps;const s=G.step;let t=G.nextT;if(s%2===1)t+=stepDur()*G.swing*.5;
+    {const tt=G.nextT;setTimeout(()=>{G.stepT=tt},Math.max(0,(tt-c.currentTime)*1000))}
+    {const abs=G.bar*G.steps+s,sd=stepDur();G.notes.forEach(n=>{if(n.s>=abs&&n.s<abs+1){const on=G.nextT+(n.s-abs)*sd;noteOn(n.m,n.v,on,true);const off=on+Math.max(.05,n.len*sd);setTimeout(()=>{const vo=G.voices.get(n.m);if(vo&&vo.pb)noteOff(n.m,off,true,true)},Math.max(0,(off-c.currentTime)*1000-40))}})}
     for(let i=0;i<16;i++){const v=pat[i][s];if(v)playPad(i,v,t)}
     if(G.click&&s%4===0){const o=c.createOscillator(),g=c.createGain();o.frequency.value=s===0?1760:1100;o.connect(g);g.connect(c.destination);env(g,t,.001,.25,.05);o.start(t);o.stop(t+.08)}
     if(G.sendClock&&G.out){const base=performance.now()+(G.nextT-c.currentTime)*1000;for(let k=0;k<6;k++)try{G.out.send([0xF8],base+k*stepDur()*1000/6)}catch(e){}}
     const ss=s;setTimeout(()=>uiStep(ss),Math.max(0,(t-c.currentTime)*1000));
     G.nextT+=stepDur();if(s===G.steps-1)G.bar++}}
 function play(){const c=ctx();if(c.state==='suspended')c.resume();if(G.playing)return;if(G.sync==='ext'){uiLink('Waiting for Logic: press Play in Logic and Genesis follows.');return}
-  G.playing=true;G.step=-1;G.bar=0;G.nextT=c.currentTime+.06;G.startT=G.nextT;if(G.sendClock&&G.out)try{G.out.send([0xFA],performance.now()+55)}catch(e){}
-  songStart(G.nextT,0);G.timer=setInterval(schedule,25);schedule();uiTransport();ev('play')}
+  G.playing=true;G.step=-1;G.bar=G.cyc.on&&(G.from<G.cyc.s||G.from>=G.cyc.e)?G.cyc.s:G.from;G.nextT=c.currentTime+.06;G.startT=G.nextT-G.bar*G.steps*stepDur();G.stepT=G.nextT;if(G.sendClock&&G.out)try{G.out.send([0xFA],performance.now()+55)}catch(e){}
+  songStart(G.nextT,G.bar*G.steps);G.timer=setInterval(schedule,25);schedule();uiTransport();ev('play')}
 function stop(){if(G.playing&&G.sendClock&&G.out&&G.sync==='int')try{G.out.send([0xFC])}catch(e){}closeHeld();songStop();G.playing=false;clearInterval(G.timer);G.timer=null;G.step=-1;Object.keys(G.loops).forEach(k=>{if(k[0]==='g')return;stopLoop(+k)});uiStep(-1);uiTransport();ev('stop')}
 function recordHit(i,v){const c=ctx(),pos=(c.currentTime-(G.nextT-stepDur()))/stepDur();let s=G.step+(pos>.5?1:0);
   const grid=16/G.quant;s=Math.round(s/grid)*grid;s=((s%G.steps)+G.steps)%G.steps;pat[i][s]=Math.max(.15,v);savePat();if(i===G.sel)drawRing()}
@@ -207,7 +219,7 @@ async function clearPad(i){pads[i].buf=null;const d=PADDEF[i];pads[i].name=d[0];
 
 /* ---------- My Song track: your Logic bounce plays in sync with the transport ---------- */
 function songStart(t,from16){songStop();if(!G.song||!G.song.buf||G.song.mute)return;const c=ctx(),src=c.createBufferSource(),g=c.createGain();src.buffer=G.song.buf;
-  const rate=G.sync==='ext'?1:G.bpm/G.song.bpm;src.playbackRate.value=rate;g.gain.value=G.song.vol;src.connect(g);g.connect(M.bus);
+  const rate=G.sync==='ext'?1:G.bpm/G.song.bpm;src.playbackRate.value=rate;g.gain.value=G.song.vol;src.connect(g);g.connect(M.trk.song.in);
   const off=(from16||0)*(60/G.song.bpm/4);if(off<G.song.buf.duration){src.start(t,off);G.songSrc={src,g}}}
 function songStop(){if(G.songSrc){try{G.songSrc.src.stop()}catch(e){}G.songSrc=null}}
 async function loadSong(file){const ab=await file.arrayBuffer();try{const buf=await ctx().decodeAudioData(ab.slice(0));const bpm=+($('gnSongBpm').value)||G.bpm;
@@ -237,10 +249,10 @@ function zip(files){const enc=new TextEncoder(),parts=[],cen=[];let off=0;
   const csz=cen.reduce((a,b)=>a+b.length,0),e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,csz,true);e.setUint32(16,off,true);
   return new Blob([...parts,...cen,new Uint8Array(e.buffer)],{type:'application/zip'})}
 async function renderStem(sel,bars){const save={ctx:G.ctx,M,voices:G.voices,loops:G.loops,sus:G.sus};const sd=stepDur(),len=bars*G.steps*sd+2.5,sr=44100;
-  const oc=new OfflineAudioContext(2,Math.ceil(sr*len),sr);G.ctx=oc;M=chain(oc);G.voices=new Map();G.loops={};G.sus=false;G.offline=true;
+  const oc=new OfflineAudioContext(2,Math.ceil(sr*len),sr);G.ctx=oc;M=chain(oc);applyMix(M,true);G.voices=new Map();G.loops={};G.sus=false;G.offline=true;
   try{for(let b=0;b<bars;b++)for(let s2=0;s2<G.steps;s2++){const t=(b*G.steps+s2)*sd+(s2%2?sd*G.swing*.5:0)+.001;for(let i=0;i<16;i++)if(sel.pads.has(i)&&pat[i][s2])playPad(i,pat[i][s2],t)}
     if(sel.keys)G.notes.filter(n=>n.s<bars*G.steps).sort((a,b)=>a.s-b.s).forEach(n=>{noteOn(n.m,n.v,n.s*sd+.001);noteOff(n.m,Math.min(bars*G.steps,n.s+n.len)*sd,false,true)});
-    if(sel.song&&G.song){const src=oc.createBufferSource(),g=oc.createGain();src.buffer=G.song.buf;src.playbackRate.value=G.bpm/G.song.bpm;g.gain.value=G.song.vol;src.connect(g);g.connect(M.bus);src.start(.001)}
+    if(sel.song&&G.song){const src=oc.createBufferSource(),g=oc.createGain();src.buffer=G.song.buf;src.playbackRate.value=G.bpm/G.song.bpm;g.gain.value=G.song.vol;src.connect(g);g.connect(M.trk.song.in);src.start(.001)}
     Object.values(G.loops).forEach(l=>{try{l.s.stop(bars*G.steps*sd)}catch(e){}})}
   finally{G.offline=false}
   try{return await oc.startRendering()}finally{G.ctx=save.ctx;M=save.M;G.voices=save.voices;G.loops=save.loops;G.sus=save.sus}}
@@ -376,7 +388,7 @@ function build(){if(G.built)return;G.built=true;loadSaved();const root=$('genesi
 <div class="gn-keys" id="gnKeys"></div>`;
   // transport
   $('gnPlay').onclick=()=>{G.playing?stop():play()};$('gnStop').onclick=stop;$('gnRew').onclick=()=>{if(G.playing){stop();play()}};
-  $('gnRec').onclick=toggleRec;$('gnClick').onclick=toggleClick;$('gnCyc').onclick=e=>e.currentTarget.classList.toggle('on');
+  $('gnRec').onclick=toggleRec;$('gnClick').onclick=toggleClick;$('gnCyc').onclick=()=>setCycle(!G.cyc.on);$('gnCyc').classList.toggle('on',G.cyc.on);
   const bpm=$('gnBpm');bpm.value=G.bpm;bpm.onchange=()=>{G.bpm=clamp(+bpm.value||90,40,240);bpm.value=G.bpm;if(M.dl)M.dl.delayTime.value=60/G.bpm*.75;saveSet();meaning();ev('bpm',G.bpm)};
   $('gnSwing').value=G.swing;$('gnSwing').oninput=e=>{G.swing=+e.target.value;saveSet();meaning();ev('swing',G.swing)};
   $('gnQuant').value=G.quant;$('gnQuant').onchange=e=>{G.quant=+e.target.value;saveSet();meaning();ev('quant',G.quant)};
@@ -430,7 +442,9 @@ function uiLink(msg){const m=$('gnLinkMsg');if(!m)return;if(msg)m.textContent=ms
 async function fillInputs(){const s=$('gnIn');if(!s||!navigator.mediaDevices)return;try{const ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput'&&d.deviceId!=='default');const cur=window.etInput?etInput():'';
   s.innerHTML='<option value="">Phone / computer mic</option>'+ds.map((d,i)=>`<option value="${d.deviceId}" ${d.deviceId===cur?'selected':''}>${d.label||'Audio input '+(i+1)+' (start the mic once to see names)'}</option>`).join('')}catch(e){}}
 function toggleRec(){G.rec=!G.rec;if(G.rec){snap();if(!G.playing)play()}uiTransport();ev('rec',G.rec)}
-function toggleClick(){G.click=!G.click;uiTransport()}
+function toggleClick(){G.click=!G.click;uiTransport();ev('click',G.click)}
+function setCycle(on,s,e){if(on!==undefined&&on!==null)G.cyc.on=on;if(s!==undefined){G.cyc.s=Math.max(0,s);G.cyc.e=Math.max(G.cyc.s+1,e)}st('gn_cyc',JSON.stringify(G.cyc));const b=$('gnCyc');if(b)b.classList.toggle('on',G.cyc.on);ev('cycle',G.cyc)}
+function goBar(b){G.from=Math.max(0,b|0);if(!G.playing){G.bar=G.from;$('gnPos')&&($('gnPos').textContent=`${G.from+1}.1.1`)}ev('goto',G.from)}
 function uiTransport(){if(!G.built)return;$('gnPlay').classList.toggle('on',G.playing);$('gnRec').classList.toggle('on',G.rec);$('gnClick').classList.toggle('on',G.click)}
 function uiStep(s){if(!G.built)return;if(s>=0)ev('pos',{bar:G.bar+1,beat:Math.floor(s/4)+1,step:s});$('gnPos').textContent=s<0?'1.1.1':`${G.bar+1}.${Math.floor(s/4)+1}.${s%4+1}`;G.ringStep=s;drawRing()}
 function uiMidi(html){const d=$('gnDevs');if(d)d.innerHTML=html}
@@ -499,7 +513,7 @@ function meterLoop(){const c=$('gnMeter');if(!c)return;const x=c.getContext('2d'
 
 /* ---------- power from the System Dock ---------- */
 function setOn(on){if(on===G.on&&G.built)return;G.on=on;if(on){build();uiRef();if(G.ctx&&G.ctx.state==='suspended')G.ctx.resume();if(!G.meterRaf)meterLoop()}else{stop();panic();Object.keys(G.loops).forEach(k=>k[0]==='g'?padRelease(+k.slice(1)):stopLoop(+k));if(G.ctx&&G.ctx.state==='running')G.ctx.suspend()}}
-window.Genesis={projState,projApply,abToWav,stamp,on_:f=>EV.push(f),emit:ev,wavBytes,dl,loadPad:(i,f)=>loadFile(i,f),renderStem,exportPackage,_zip:zip,audio:()=>({c:ctx(),bus:M.bus}),pat:()=>pat,selPad,G,PARAMS,STACKS,pads,sim,meaning,setOn,get on(){return G.on},build,playPad,noteOn,noteOff,_midi:(d,name)=>midiIn({data:d},{name:name||'Launchkey 25 MK4',id:'test'}),_state:()=>({playing:G.playing,step:G.step,voices:G.voices.size,map:G.map,P:G.P,pat0:pat[0].join(''),pat3:pat[3].join('')})};
+window.Genesis={aRef:()=>aRef(),TRACKS,setMix,applyMix,arrBars,setCycle,goBar,play,stop,toggleRec,toggleClick,setParam,drawKnobs:()=>document.querySelectorAll('.gn-knob').forEach(drawKnob),trk:k=>{ctx();return M.trk[k]},master:()=>{ctx();return M},snap,savePat,drawRing,renderPads,projState,projApply,abToWav,stamp,on_:f=>EV.push(f),emit:ev,wavBytes,dl,loadPad:(i,f)=>loadFile(i,f),renderStem,exportPackage,_zip:zip,audio:()=>({c:ctx(),bus:M.bus}),pat:()=>pat,selPad,G,PARAMS,STACKS,pads,sim,meaning,setOn,get on(){return G.on},build,playPad,noteOn,noteOff,_midi:(d,name)=>midiIn({data:d},{name:name||'Launchkey 25 MK4',id:'test'}),_state:()=>({playing:G.playing,step:G.step,voices:G.voices.size,map:G.map,P:G.P,pat0:pat[0].join(''),pat3:pat[3].join('')})};
 /* if Genesis was left ON last time, build it as soon as the page is ready (fixes the blank Genesis screen) */
 function autoOn(){try{let o=JSON.parse(localStorage.getItem('rl_sys')||'null');if(typeof o==='string')o=JSON.parse(o);if(o&&o.genesis&&o.genesis.on&&!G.built)setOn(true)}catch(e){}}
 if(document.readyState==='complete')setTimeout(autoOn,0);else addEventListener('load',()=>setTimeout(autoOn,0));
