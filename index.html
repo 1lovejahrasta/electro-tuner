@@ -665,6 +665,21 @@ body.ac-qh #genesisRoot{cursor:help}body.ac-qh #genesisRoot .gn-card,body.ac-qh 
 .lx-pkgrid{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}.lx-pk2{display:flex;flex-direction:column;align-items:center;gap:6px;width:80px;font-size:10.5px;color:#aab4ab;text-align:center}
 .lx-knob.big{width:52px;height:52px;box-shadow:0 0 0 2px #1d2e24,0 0 0 4px rgba(255,201,40,.08),inset 0 2px 3px rgba(255,255,255,.07)}.lx-knob.big::after{top:5px;height:14px;width:3px;margin-left:-1.5px;transform-origin:1.5px 21px}.lx-pk2 b{font-family:ui-monospace,monospace;font-size:10.5px;color:#F4F5E9;font-weight:500}
 .gn-padedit .gn-lbl b{font-family:ui-monospace,monospace;font-size:10.5px;color:#FFC928;min-width:46px;display:inline-block}
+
+/* v71 · Zion plug-ins: glowing panels, preset bar, live display */
+.zx-win{border-color:color-mix(in srgb,var(--zc,#FFC928) 45%,#2f4a3a)!important;box-shadow:0 30px 80px rgba(0,0,0,.8),0 0 40px -6px color-mix(in srgb,var(--zc,#FFC928) 40%,transparent)!important}
+.zx-wrap{display:flex;flex-direction:column;gap:9px}
+.zx-pbar{display:flex;align-items:center;gap:6px;background:#06080a;border:1px solid #1e2a24;border-radius:10px;padding:5px}
+.zx-arr{width:30px;height:28px;border-radius:8px;border:1px solid #24322b;background:#0c1210;color:var(--zc);font-size:18px;line-height:1;cursor:pointer}.zx-arr:hover{background:#121b17;box-shadow:0 0 12px -2px var(--zc)}
+.zx-pname{flex:1;height:28px;border-radius:8px;border:1px solid #24322b;background:#090d0c;color:#F4F5E9;font:600 12.5px system-ui;letter-spacing:.04em;cursor:pointer;text-shadow:0 0 10px var(--zc)}
+.zx-save{height:28px;padding:0 10px;border-radius:8px;border:1px solid var(--zc);background:transparent;color:var(--zc);font:600 11px system-ui;cursor:pointer}
+.zx-viz{width:100%;height:auto;display:block;border-radius:10px;border:1px solid #1b2620;background:#030504;touch-action:none}
+.zx-idea{font-size:11.5px;color:#9fb0a5;text-align:center}
+.zx-chips{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}.zx-chips button{padding:5px 12px;border-radius:999px;border:1px solid #2a3832;background:#0b100e;color:#cfd8d1;font:600 11.5px system-ui;cursor:pointer}.zx-chips button.on{border-color:var(--zc);color:#fff;box-shadow:0 0 14px -3px var(--zc);background:color-mix(in srgb,var(--zc) 18%,#0b100e)}
+.zx-wrap .lx-knob.big{background:radial-gradient(circle closest-side,#20242c 0,#090a0d 70%,transparent 72%),conic-gradient(from -135deg,var(--zc) var(--f,0%),#22292c 0 75%,transparent 0);box-shadow:0 0 22px -8px var(--zc),inset 0 0 0 1px rgba(255,255,255,.04)}
+.zx-inst .lx-pk2{width:72px}.zx-inst .lx-pkgrid{gap:8px;flex-wrap:nowrap}
+.zx-wrap .lx-knob.big::after{background:#fff;box-shadow:0 0 6px var(--zc)}
+.zx-btn{border-color:#FF3FA4!important;color:#FFD0EA!important}
 </style>
 </head>
 <body>
@@ -921,14 +936,14 @@ Each station shows its original Sanskrit name in Devanagari script, its spelling
 <footer>Electro Tuner · created by Jah Rasta · One love 🟥🟨🟩</footer>
 </main>
 
-<script src="app.js?v=70"></script>
-<script src="plugins.js?v=70"></script>
-<script src="genesis.js?v=70"></script>
-<script src="genesis-academy.js?v=70"></script>
-<script src="resonance-lab.js?v=70"></script>
-<script src="projects.js?v=70"></script>
-<script src="studio.js?v=70"></script>
-<script src="essi-jam.js?v=70"></script>
-<script src="zion-light.js?v=70"></script>
+<script src="app.js?v=71"></script>
+<script src="plugins.js?v=71"></script>
+<script src="genesis.js?v=71"></script>
+<script src="genesis-academy.js?v=71"></script>
+<script src="resonance-lab.js?v=71"></script>
+<script src="projects.js?v=71"></script>
+<script src="studio.js?v=71"></script>
+<script src="essi-jam.js?v=71"></script>
+<script src="zion-light.js?v=71"></script>
 </body>
 </html>

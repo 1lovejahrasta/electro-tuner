@@ -48,7 +48,7 @@ const STACKS={
  'Strings Ensemble':[[1,1],[1.003,.8],[.997,.8],[2,.25]],
  'Sub + Fifth':[[.5,.9],[1,1],[1.5,.25]]};
 /* ---------- factory library (48 patches) + drum kits ---------- */
-const D={wave:'sawtooth',stack:'Pure',cutoff:6000,res:1,attack:.01,decay:.3,sustain:1,release:.6,uni:1,det:0,spread:0,sub:0,subOct:1,subWave:'sine',noise:0,fenv:0,fA:.005,fD:.3,fS:0,l1r:5.5,l1d:0,l2t:'filter',l2r:2,l2d:0,glide:0,mono:false,vs:.8};
+const D={wave:'sawtooth',stack:'Pure',cutoff:6000,res:1,attack:.01,decay:.3,sustain:1,release:.6,uni:1,det:0,spread:0,sub:0,subOct:1,subWave:'sine',noise:0,fenv:0,fA:.005,fD:.3,fS:0,l1r:5.5,l1d:0,l2t:'filter',l2r:2,l2d:0,glide:0,mono:false,vs:.8,tune:0,punch:0,pdt:.06,drv:0,lay:0,layStack:'Strings Ensemble',layWave:'sawtooth',layAtk:.4,layOct:0};
 const PR=(cat,name,idea,o)=>({cat,name,idea,P:Object.assign({},D,o)});
 const LIB=[
  PR('Bass','Roots Sub','Deep, rounded reggae sine bass',{wave:'sine',stack:'Pure',cutoff:900,attack:.005,decay:.4,sustain:.85,release:.18,sub:.5,subOct:1,mono:true,glide:.03}),
@@ -98,6 +98,18 @@ const LIB=[
  PR('Jah Rasta Signature','Be One','Warm spiritual chord texture',{wave:'sawtooth',stack:'Major 4:5:6',cutoff:2000,attack:.5,release:2.5,uni:3,det:8,spread:.9,l2t:'filter',l2r:.2,l2d:.3}),
  PR('Jah Rasta Signature','Spirit Calling','Breath-shaped flute-like synth',{wave:'sine',stack:'Hollow (odd)',cutoff:4500,attack:.08,release:.5,noise:.12,mono:true,glide:.05,l1d:16,l1r:5.2}),
  PR('Jah Rasta Signature','Transcending Ja','Soulful dub-inspired atmosphere',{wave:'square',stack:'Octaves',cutoff:1300,res:3,attack:.4,release:2.5,fenv:.3,fA:.6,fD:1.5,uni:2,det:9,spread:.8}),
+ PR('Zion 808','Zion 808 Classic','Round sub with a short punch',{wave:'sine',cutoff:3000,attack:.003,decay:1.4,sustain:0,release:.25,punch:.45,pdt:.05,drv:.15,glide:.08,mono:true,vs:.5}),
+ PR('Zion 808','Heavy Slide','Long gliding 808 with grit',{wave:'sine',cutoff:3500,attack:.003,decay:2.2,sustain:0,release:.35,punch:.5,pdt:.06,drv:.5,glide:.18,mono:true,vs:.5}),
+ PR('Zion 808','Short Punch','Tight bouncy 808 for fast beats',{wave:'sine',cutoff:4000,attack:.002,decay:.45,sustain:0,release:.12,punch:.7,pdt:.035,drv:.3,glide:.05,mono:true,vs:.6}),
+ PR('Zion 808','Distorted 808','Loud saturated 808 that cuts through',{wave:'sine',cutoff:5000,attack:.002,decay:1.6,sustain:0,release:.25,punch:.5,pdt:.05,drv:.85,glide:.1,mono:true,vs:.4}),
+ PR('Zion 808','Dub Sub','Deep, clean dub low end',{wave:'sine',cutoff:900,attack:.004,decay:3,sustain:0,release:.4,punch:.2,pdt:.08,sub:.4,subWave:'sine',glide:.06,mono:true,vs:.5}),
+ PR('Zion 808','Dancehall 808','Bright bouncy 808 for dancehall and trap',{wave:'triangle',cutoff:3800,attack:.002,decay:.9,sustain:0,release:.2,punch:.6,pdt:.03,drv:.4,glide:.07,mono:true,vs:.6}),
+ PR('Zion Keys','Zion Rhodes','Warm tine electric piano with soft tremolo',{wave:'sine',stack:'Tine EP',cutoff:3500,attack:.004,decay:1.8,sustain:.25,release:.6,l2t:'amp',l2r:4.2,l2d:.25,vs:.85}),
+ PR('Zion Keys','Rhodes + Strings','Electric piano with a slow string layer',{wave:'sine',stack:'Tine EP',cutoff:3800,attack:.004,decay:1.8,sustain:.25,release:.9,l2t:'amp',l2r:4.2,l2d:.2,lay:.45,layStack:'Strings Ensemble',layWave:'sawtooth',layAtk:.6,vs:.85}),
+ PR('Zion Keys','Midnight Keys','Soft, sad late-night piano',{wave:'triangle',stack:'Harmonic 1-8',cutoff:2200,attack:.005,decay:2.4,sustain:.2,release:1.2,lay:.22,layStack:'Strings Ensemble',layWave:'triangle',layAtk:.9,vs:.9}),
+ PR('Zion Keys','Bell Piano','Glassy bell-like keys',{wave:'sine',stack:'Bell (FM-ish)',cutoff:7000,attack:.003,decay:2.6,sustain:.1,release:1.4,vs:.85}),
+ PR('Zion Keys','Mallet Keys','Wooden mallet tone',{wave:'sine',stack:'Mallet',cutoff:6000,attack:.002,decay:.9,sustain:0,release:.5,vs:.9}),
+ PR('Zion Keys','Organ Dub','Reggae bubble organ',{wave:'sine',stack:'Drawbar 888',cutoff:5000,attack:.005,decay:.3,sustain:1,release:.12,l2t:'amp',l2r:6,l2d:.2,vs:.6}),
  PR('Jah Rasta Signature','Wiz Up','Expressive psychedelic synth lead',{wave:'sawtooth',stack:'Fifth Stack 2:3',cutoff:2500,res:6,fenv:.5,fD:.3,mono:true,glide:.08,l1d:20,l2t:'filter',l2r:3,l2d:.5})];
 const KITS={
  'Zion 808':{k:[160,40,.55],s:[1500,.2,200],h:[9000,.05],o:.35,tom:1,clap:1600,drive:.15,desc:'Huge subs, punchy kicks, metallic hats, futuristic percussion'},
@@ -109,7 +121,7 @@ const KITS={
 
 /* ---------- mixer tracks (like Logic channel strips) ---------- */
 /* ---------- TRACKS (like Logic): drums · software instrument · audio · ESSI · lab ---------- */
-const SYN=['wave','stack','cutoff','res','attack','decay','sustain','release','uni','det','spread','sub','subOct','subWave','noise','fenv','fA','fD','fS','l1r','l1d','l2t','l2r','l2d','glide','mono','vs'];
+const SYN=['wave','stack','cutoff','res','attack','decay','sustain','release','uni','det','spread','sub','subOct','subWave','noise','fenv','fA','fD','fS','l1r','l1d','l2t','l2r','l2d','glide','mono','vs','tune','punch','pdt','drv','lay','layStack','layWave','layAtk','layOct'];
 const TCOL={drums:'#FF3434',inst:'#FFC928',audio:'#4FC3FF',essi:'#8270FF',lab:'#00FF85'};
 const TICON={drums:'🥁',inst:'🎹',audio:'🎵',essi:'🤖',lab:'🔔'};
 const pickSyn=P=>Object.fromEntries(SYN.map(k=>[k,P[k]]));
@@ -153,7 +165,7 @@ G.cyc=(()=>{try{return JSON.parse(st('gn_cyc')||'null')||{on:false,s:0,e:4}}catc
 function bus(id,m){m=m||M;if(!m.trk[id]){const c=m.bus.context,g=c.createGain(),p=c.createStereoPanner?c.createStereoPanner():c.createGain(),a=c.createAnalyser(),sp=c.createChannelSplitter(2),aL=c.createAnalyser(),aR=c.createAnalyser(),sR=c.createGain(),sD=c.createGain();a.fftSize=aL.fftSize=aR.fftSize=512;sR.gain.value=0;sD.gain.value=0;p.connect(m.bus);p.connect(a);p.connect(sp);sp.connect(aL,0);sp.connect(aR,1);p.connect(sR);sR.connect(m.verb);p.connect(sD);sD.connect(m.dl);m.trk[id]={in:g,p,a,aL,aR,sR,sD,fx:[]};wireFX(id,m)}return m.trk[id]}
 /* insert plug-ins: track input → FX slots → pan/fader */
 function wireFX(id,m){m=m||M;const b=m.trk[id];if(!b)return;const c=m.bus.context;try{b.in.disconnect()}catch(e){}b.fx.forEach(f=>f.kill());b.fx=[];const t=trk_(id),list=(t&&t.fx)||[];let node=b.in;
-  if(window.ZionFX)list.forEach(d=>{if(!ZionFX.DEFS[d.type])return;const f=ZionFX.create(c,d.type,d.P,G.bpm);if(d.on===false)f.bypass(true);node.connect(f.in);node=f.out;b.fx.push(f)});node.connect(b.p)}
+  if(window.ZionFX)list.forEach(d=>{if(!ZionFX.DEFS[d.type])return;const f=ZionFX.create(c,d.type,d.P,G.bpm);if(f.nodes.sync)f.nodes.sync((typeof OfflineAudioContext!=='undefined'&&c instanceof OfflineAudioContext)?0:(G.playing?G.startT:c.currentTime));if(d.on===false)f.bypass(true);node.connect(f.in);node=f.out;b.fx.push(f)});node.connect(b.p)}
 function fxList(id){const t=trk_(id);if(!t)return null;t.fx=t.fx||[];return t.fx}
 function addFX(id,type,slot){const L=fxList(id);if(!L||!window.ZionFX||!ZionFX.DEFS[type])return;pushUndo();const d={type,on:true,P:ZionFX.defaults(type)};if(slot==null||slot>=L.length)L.push(d);else L.splice(slot,0,d);if(M&&M.trk&&M.trk[id])wireFX(id);saveTracks();ev('fx',id);return L.indexOf(d)}
 function removeFX(id,slot){const L=fxList(id);if(!L||!L[slot])return;pushUndo();L.splice(slot,1);if(M&&M.trk&&M.trk[id])wireFX(id);saveTracks();ev('fx',id)}
@@ -270,14 +282,14 @@ function padRelease(i){const l=G.loops['g'+i];if(l){try{l.g.gain.setTargetAtTime
 
 /* ---------- Frequency Creator synth (8 oscillators per voice) ---------- */
 function noteOn(m,v,t,pb,tid){const c=ctx();t=t||c.currentTime;tid=tid||G.armInst||'keys';const key=pb?tid+':'+m:m;if(!pb)G.susHeld.delete(m);if(!pb)setTimeout(()=>ev('note',{m,v}),0);
-  const TT=trk_(tid),P=(TT&&TT.type==='inst'&&tid!==G.armInst&&TT.P)?Object.assign({},D,G.P,TT.P):Object.assign({},D,G.P),f0=mtof(m);
+  const TT=trk_(tid),P=(TT&&TT.type==='inst'&&tid!==G.armInst&&TT.P)?Object.assign({},D,G.P,TT.P):Object.assign({},D,G.P),f0=mtof(m+(+P.tune||0));
   // mono / glide: retune the voice already sounding on this track
   if(P.mono){let old=null,ok=null;G.voices.forEach((vo,k)=>{if(vo.tid===tid&&!!vo.pb===!!pb&&k!==key&&!vo.rel0){old=vo;ok=k}});
     if(old){const gl=Math.max(.003,P.glide||0);old.parts.forEach(([o,r])=>o.frequency.setTargetAtTime(f0*r,t,gl/3));if(old.subO)old.subO.frequency.setTargetAtTime(f0/Math.pow(2,P.subOct||1),t,gl/3);old.f0=f0;G.voices.delete(ok);G.voices.set(key,old);old.m=m;
       if(!pb){keyLit(m,true);if(G.rec&&G.playing)G.held[m]={s:pos16(),v}}return}}
   noteOff(key,t,true);
   const vel=Math.pow(clamp(1-P.vs+P.vs*clamp(v,0,1),0,1),1.3),V=vel*.3;
-  const vg=c.createGain(),lp=c.createBiquadFilter(),pan=c.createStereoPanner?c.createStereoPanner():c.createGain();lp.type='lowpass';lp.Q.value=P.res;vg.connect(lp);lp.connect(pan);pan.connect(bus(tid).in);
+  const vg=c.createGain(),lp=c.createBiquadFilter(),pan=c.createStereoPanner?c.createStereoPanner():c.createGain();lp.type='lowpass';lp.Q.value=P.res;vg.connect(lp);let tail=lp;if(P.drv>0){const ws=c.createWaveShaper(),k=1+P.drv*24,n=1024,cv=new Float32Array(n);for(let i=0;i<n;i++){const x=i/(n-1)*2-1;cv[i]=Math.tanh(x*k)/Math.tanh(k)*.34}ws.curve=cv;ws.oversample='2x';lp.connect(ws);tail=ws}tail.connect(pan);pan.connect(bus(tid).in);
   // amp ADSR
   const A=Math.max(.002,P.attack),Dd=Math.max(.01,P.decay),Sl=clamp(P.sustain,0,1);vg.gain.setValueAtTime(.0001,t);vg.gain.exponentialRampToValueAtTime(Math.max(.0002,V),t+A);if(Sl<.999)vg.gain.setTargetAtTime(Math.max(.0001,V*Sl),t+A,Dd/3);
   // filter ADSR
@@ -286,17 +298,20 @@ function noteOn(m,v,t,pb,tid){const c=ctx();t=t||c.currentTime;tid=tid||G.armIns
   const lfo=c.createOscillator(),lg=c.createGain();lfo.frequency.value=P.l1r||5.5;lg.gain.value=f0*(P.l1d/1200*.69)+G.mod*f0*.012;lfo.connect(lg);lfo.start(t);
   // LFO 2 → filter / amp / pan
   let l2=null;if(P.l2d>0){l2=c.createOscillator();const g2=c.createGain();l2.frequency.value=P.l2r;l2.connect(g2);
-    if(P.l2t==='amp'){const trem=c.createGain();trem.gain.value=1-P.l2d/2;g2.gain.value=P.l2d/2;lp.disconnect();lp.connect(trem);trem.connect(pan);g2.connect(trem.gain)}
+    if(P.l2t==='amp'){const trem=c.createGain();trem.gain.value=1-P.l2d/2;g2.gain.value=P.l2d/2;tail.disconnect();tail.connect(trem);trem.connect(pan);g2.connect(trem.gain)}
     else if(P.l2t==='pan'&&pan.pan){g2.gain.value=P.l2d;g2.connect(pan.pan)}else{g2.gain.value=base*P.l2d*.8;g2.connect(lp.frequency)}l2.start(t)}
   // oscillators: harmonic stack × unison, + sub + breath noise
   const stack=STACKS[P.stack]||STACKS.Pure,uni=Math.max(1,Math.min(P.uni|0||1,7,Math.floor(16/stack.length)||1)),parts=[],oscs=[];
   const groups=[];for(let u=0;u<uni;u++){const pg=c.createStereoPanner?c.createStereoPanner():c.createGain();if(pg.pan)pg.pan.value=uni>1?clamp(P.spread,0,1)*(u/(uni-1)*2-1):0;pg.connect(vg);groups.push(pg)}
   stack.slice(0,8).forEach(([r,a])=>{for(let u=0;u<uni;u++){const o=c.createOscillator(),g=c.createGain();o.type=P.wave;o.frequency.value=f0*r;o._d=uni>1?P.det*(u/(uni-1)*2-1):0;o.detune.value=o._d+G.bend*200;g.gain.value=a/stack.length*1.6/Math.sqrt(uni);lg.connect(o.frequency);o.connect(g);g.connect(groups[u]);o.start(t);oscs.push(o);parts.push([o,r])}});
+  let layG=null;if(P.lay>0){layG=c.createGain();layG.connect(lp);const LS=STACKS[P.layStack]||STACKS['Strings Ensemble'],lo=Math.pow(2,P.layOct||0),la=Math.max(.01,P.layAtk||.4);layG.gain.setValueAtTime(.0001,t);layG.gain.linearRampToValueAtTime(Math.max(.0002,V*P.lay),t+la);
+    LS.slice(0,4).forEach(([r,a],j)=>{const o=c.createOscillator(),g=c.createGain();o.type=P.layWave||'sawtooth';o.frequency.value=f0*r*lo;o._d=(j%2?7:-7);o.detune.value=o._d+G.bend*200;g.gain.value=a/LS.length*1.2;lg.connect(o.frequency);o.connect(g);g.connect(layG);o.start(t);oscs.push(o);parts.push([o,r*lo])})}
   let subO=null;if(P.sub>0){subO=c.createOscillator();const sg=c.createGain();subO.type=P.subWave||'sine';subO.frequency.value=f0/Math.pow(2,P.subOct||1);subO._d=0;sg.gain.value=P.sub*.6;subO.connect(sg);sg.connect(vg);subO.start(t);oscs.push(subO)}
   let nzS=null;if(P.noise>0){nzS=c.createBufferSource();nzS.buffer=noiseBuf(c);nzS.loop=true;const bp=c.createBiquadFilter(),ng=c.createGain();bp.type='bandpass';bp.frequency.value=Math.min(12000,f0*3);bp.Q.value=.8;ng.gain.value=P.noise*.8;nzS.connect(bp);bp.connect(ng);ng.connect(vg);nzS.start(t);oscs.push(nzS)}
-  G.voices.set(key,{vg,lp,oscs,parts,subO,lfo,lg,l2,f0,pb,tid,m,rel:P.release,base});if(!pb)keyLit(m,true);if(G.rec&&G.playing&&!pb)G.held[m]={s:pos16(),v};
+  if(P.punch>0){const pk=Math.pow(2,P.punch*2.5),pt=Math.max(.01,P.pdt||.06);parts.forEach(([o,r])=>{o.frequency.setValueAtTime(f0*r*pk,t);o.frequency.exponentialRampToValueAtTime(f0*r,t+pt)});if(subO){const sf=f0/Math.pow(2,P.subOct||1);subO.frequency.setValueAtTime(sf*pk,t);subO.frequency.exponentialRampToValueAtTime(sf,t+pt)}}
+  G.voices.set(key,{vg,lp,oscs,parts,subO,lfo,lg,l2,f0,pb,tid,m,rel:P.release,base,layG});if(!pb)keyLit(m,true);if(G.rec&&G.playing&&!pb)G.held[m]={s:pos16(),v};
   if(!pb&&G.out&&G.echo)try{G.out.send([0x90,m,Math.round(v*127)])}catch(e){}}
-function noteOff(m,t,silent,force){if(G.sus&&!silent&&!force&&G.voices.has(m)){G.susHeld.add(m);return}const c=ctx(),vo=G.voices.get(m);t=t||c.currentTime;if(vo){const r=Math.max(.02,vo.rel!=null?vo.rel:G.P.release);vo.rel0=1;vo.vg.gain.cancelScheduledValues(t);vo.vg.gain.setValueAtTime(Math.max(.0001,vo.vg.gain.value),t);vo.vg.gain.setTargetAtTime(.0001,t,r/4);const end=t+r*1.6+.05;vo.oscs.forEach(o=>{try{o.stop(end)}catch(e){}});try{vo.lfo.stop(end)}catch(e){}if(vo.l2)try{vo.l2.stop(end)}catch(e){}G.voices.delete(m)}
+function noteOff(m,t,silent,force){if(G.sus&&!silent&&!force&&G.voices.has(m)){G.susHeld.add(m);return}const c=ctx(),vo=G.voices.get(m);t=t||c.currentTime;if(vo){const r=Math.max(.02,vo.rel!=null?vo.rel:G.P.release);vo.rel0=1;vo.vg.gain.cancelScheduledValues(t);vo.vg.gain.setValueAtTime(Math.max(.0001,vo.vg.gain.value),t);vo.vg.gain.setTargetAtTime(.0001,t,r/4);if(vo.layG){vo.layG.gain.cancelScheduledValues(t);vo.layG.gain.setValueAtTime(Math.max(.0001,vo.layG.gain.value),t);vo.layG.gain.setTargetAtTime(.0001,t,r/4)}const end=t+r*1.6+.05;vo.oscs.forEach(o=>{try{o.stop(end)}catch(e){}});try{vo.lfo.stop(end)}catch(e){}if(vo.l2)try{vo.l2.stop(end)}catch(e){}G.voices.delete(m)}
   if(!silent&&G.held[m]){const h=G.held[m];G.notes.push({s:h.s,len:Math.max(.25,pos16()-h.s),m,v:h.v});delete G.held[m];ensureRegions(trk_(G.armInst));dirtyEv(G.armInst);uiLink();saveTracks();ev('dirty')}
   if(!silent&&!G.offline){keyLit(m,false);ev('noteoff',{m});if(G.out&&G.echo)try{G.out.send([0x80,m,0])}catch(e){}}}
 function susSet(on){G.sus=on;if(!on){G.susHeld.forEach(m=>noteOff(m,0,false,true));G.susHeld.clear()}const b=$('gnSus');if(b)b.classList.toggle('on',on);ev('sus',on)}
@@ -332,7 +347,7 @@ function schedule(){const c=ctx();while(G.nextT<c.currentTime+.12){if(G.step===G
     G.nextT+=stepDur();if(s===G.steps-1)G.bar++}}
 function play(){const c=ctx();if(c.state==='suspended')c.resume();if(G.playing)return;if(G.sync==='ext'){uiLink('Waiting for Logic: press Play in Logic and Genesis follows.');return}
   G.playing=true;G.step=-1;G.bar=G.cyc.on&&(G.from<G.cyc.s||G.from>=G.cyc.e)?G.cyc.s:G.from;G.nextT=c.currentTime+.06;G.startT=G.nextT-G.bar*G.steps*stepDur();G.stepT=G.nextT;if(G.sendClock&&G.out)try{G.out.send([0xFA],performance.now()+55)}catch(e){}
-  songStart(G.nextT,G.bar*G.steps);G.timer=setInterval(schedule,25);schedule();uiTransport();ev('play')}
+  songStart(G.nextT,G.bar*G.steps);if(M&&M.trk)Object.values(M.trk).forEach(b=>b.fx.forEach(f=>f.nodes.sync&&f.nodes.sync(G.startT)));G.timer=setInterval(schedule,25);schedule();uiTransport();ev('play')}
 function stop(){if(G.playing&&G.sendClock&&G.out&&G.sync==='int')try{G.out.send([0xFC])}catch(e){}closeHeld();songStop();G.playing=false;clearInterval(G.timer);G.timer=null;G.step=-1;Object.keys(G.loops).forEach(k=>{if(k[0]==='g')return;stopLoop(+k)});uiStep(-1);uiTransport();ev('stop')}
 function recordHit(i,v){const c=ctx(),pos=(c.currentTime-(G.nextT-stepDur()))/stepDur();let s=G.step+(pos>.5?1:0);
   const grid=16/G.quant;s=Math.round(s/grid)*grid;s=((s%G.steps)+G.steps)%G.steps;pat[i][s]=Math.max(.15,v);savePat();if(i===G.sel)drawRing()}
