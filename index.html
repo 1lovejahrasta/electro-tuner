@@ -649,6 +649,22 @@ body.ac-qh #genesisRoot{cursor:help}body.ac-qh #genesisRoot .gn-card,body.ac-qh 
 .lx-sygrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.lx-sygrid section{background:#070c09;border:1px solid #1d2e24;border-radius:9px;padding:7px}.lx-sygrid h5{margin:0 0 6px;font-size:10px;letter-spacing:.16em;color:#FFC928}
 .lx-sc{display:grid;grid-template-columns:1fr;gap:1px;font-size:10.5px;color:#aab4ab;margin-bottom:6px}.lx-sc input{width:100%;accent-color:#FFC928;height:16px}.lx-sc select{background:#050907;color:#F4F5E9;border:1px solid #2a3f33;border-radius:5px;font-size:11px;padding:2px}.lx-sc b{font-family:ui-monospace,monospace;font-size:10px;color:#F4F5E9;font-weight:500}
 @media (max-width:700px){.lx-sygrid{grid-template-columns:repeat(2,1fr)}.lx-heads{width:170px}}
+
+/* ===== v70: plug-ins, regions, inspector, story map ===== */
+#genesisRoot.lx-compact>.gn-head,#genesisRoot.lx-compact>#gnMean{display:none}
+.lx-title{display:flex;align-items:center;gap:6px;margin-right:6px;padding-right:8px;border-right:1px solid #24382c}.lx-title span{color:#FFC928;font-size:20px;text-shadow:0 0 10px rgba(255,201,40,.6)}.lx-title b{font-size:11px;letter-spacing:.2em;color:#F4F5E9}
+.lx-vsep{width:1px;height:18px;background:#24382c;margin:0 2px}.lx-story.on{border-color:#8270FF;color:#cfc6ff}
+.lx-arr{position:relative}.lx-fxc{position:absolute!important;left:0;top:0;pointer-events:none;background:transparent!important;border:0!important;margin:0!important;max-width:none!important}
+.lx-fxs{display:flex;flex-direction:column;gap:2px;min-height:84px}.lx-fxslot{display:flex;align-items:stretch;border-radius:4px;overflow:hidden;border:1px solid #2a3f33;background:linear-gradient(180deg,#18261e,#0f1812)}
+.lx-fxslot .lx-pow{width:16px;border:0;background:#0a120e;color:var(--fc);font-size:9px;padding:0}.lx-fxslot .lx-fxn{flex:1;min-width:0;border:0;background:none;color:#e7ece4;font-size:10px;text-align:left;padding:3px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-left:2px solid var(--fc)}
+.lx-fxslot.off{opacity:.45}.lx-fxslot.off .lx-pow{color:#5f7867}.lx-slot.add{opacity:1;color:#8a978d;border-style:dashed;text-align:center}.lx-slot.add:hover{color:#FFC928;border-color:#FFC928}
+.lx-dot{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px;vertical-align:middle}.lx-menu small{color:#6f7d72;font-size:10px;margin-left:6px}.lx-menu button:hover small{color:#3a3000}
+.lx-ip{display:grid;grid-template-columns:82px 1fr 26px;align-items:center;gap:6px;font-size:11.5px;color:#aab4ab;margin:4px 0}.lx-ip input[type=number],.lx-ip select{background:#050907;color:#F4F5E9;border:1px solid #2a3f33;border-radius:5px;padding:3px 5px;font-family:ui-monospace,monospace;font-size:11px;width:100%}
+.lx-ip input[type=range]{accent-color:#FFC928;width:100%}.lx-ip input[type=checkbox]{accent-color:#FFC928;justify-self:start}.lx-ip i{font-style:normal;font-size:10px;color:#6f7d72;font-family:ui-monospace,monospace}
+.lx-pwtool{display:flex;gap:6px;align-items:center;margin-bottom:10px}.lx-pwtool .lx-on{border-color:#00FF85;color:#00FF85}.lx-pwcat{margin-left:auto;font-size:10px;letter-spacing:.16em;text-transform:uppercase}
+.lx-pkgrid{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}.lx-pk2{display:flex;flex-direction:column;align-items:center;gap:6px;width:80px;font-size:10.5px;color:#aab4ab;text-align:center}
+.lx-knob.big{width:52px;height:52px;box-shadow:0 0 0 2px #1d2e24,0 0 0 4px rgba(255,201,40,.08),inset 0 2px 3px rgba(255,255,255,.07)}.lx-knob.big::after{top:5px;height:14px;width:3px;margin-left:-1.5px;transform-origin:1.5px 21px}.lx-pk2 b{font-family:ui-monospace,monospace;font-size:10.5px;color:#F4F5E9;font-weight:500}
+.gn-padedit .gn-lbl b{font-family:ui-monospace,monospace;font-size:10.5px;color:#FFC928;min-width:46px;display:inline-block}
 </style>
 </head>
 <body>
@@ -905,13 +921,14 @@ Each station shows its original Sanskrit name in Devanagari script, its spelling
 <footer>Electro Tuner · created by Jah Rasta · One love 🟥🟨🟩</footer>
 </main>
 
-<script src="app.js?v=69"></script>
-<script src="genesis.js?v=69"></script>
-<script src="genesis-academy.js?v=69"></script>
-<script src="resonance-lab.js?v=69"></script>
-<script src="projects.js?v=69"></script>
-<script src="studio.js?v=69"></script>
-<script src="essi-jam.js?v=69"></script>
-<script src="zion-light.js?v=69"></script>
+<script src="app.js?v=70"></script>
+<script src="plugins.js?v=70"></script>
+<script src="genesis.js?v=70"></script>
+<script src="genesis-academy.js?v=70"></script>
+<script src="resonance-lab.js?v=70"></script>
+<script src="projects.js?v=70"></script>
+<script src="studio.js?v=70"></script>
+<script src="essi-jam.js?v=70"></script>
+<script src="zion-light.js?v=70"></script>
 </body>
 </html>

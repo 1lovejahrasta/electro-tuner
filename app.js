@@ -1217,7 +1217,8 @@ function medToggle(){if(med){medStop();store('rl_med',0)}else{if(running)stop();
 function medUI(){const on=!!med;[$('medBtn'),$('sMedBtn')].forEach(b=>{if(!b)return;b.classList.toggle('on',on)});$('medBtn').textContent='🎵 Meditation sound: '+(on?'on':'off');$('sMedBtn').textContent=on?'🎵 Sound on':'🎵 Sound'}
 $('medBtn').onclick=medToggle;$('sMedBtn').onclick=medToggle;
 /* meditation sound opens with the app; if the phone blocks sound until a tap, it starts on the first tap */
-if(!med)medStart();{const once=()=>{document.removeEventListener('pointerdown',once,true);if(toneCtx&&toneCtx.state==='suspended')toneCtx.resume();if(!med&&!running)medStart()};document.addEventListener('pointerdown',once,true)}
+/* v69: the meditation sound no longer starts by itself. Turn it on with its button (🎵) when you want it. */
+{const once=()=>{document.removeEventListener('pointerdown',once,true);if(toneCtx&&toneCtx.state==='suspended')toneCtx.resume()};document.addEventListener('pointerdown',once,true)}
 
 /* ---------- floating wavelengths background ---------- */
 (function(){const cv=$('bgWaves'),g=cv.getContext('2d');const R=matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1248,7 +1249,6 @@ if(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)doc
   let seen=false;try{seen=sessionStorage.getItem('et_splash')==='1';sessionStorage.setItem('et_splash','1')}catch(e){}
   if(seen){sp.remove();return}
   const enter=(withSound)=>{welcomed=true;try{actx()}catch(e){}
-    if(withSound&&!med){medStart();store('rl_med',1)}
     tryIntro();if(uiOn&&!introDone&&!VOX.buf)welcome();
     close()};
   $('enterBtn').addEventListener('click',e=>{e.stopPropagation();enter(true)});
@@ -1555,7 +1555,7 @@ const SYSDEF=[
 const SYS={};const SYSEL={};
 (function(){let saved={};try{saved=JSON.parse(store('rl_sys')||'{}')}catch(e){}
   SYSDEF.forEach(d=>{SYS[d.id]=saved[d.id]||{on:false,min:false}});
-  SYS.tuner={on:true,min:false}; // the Zion Tuner is the heart of the app: always shown when the app opens (its mic stays off until you press power)
+  SYS.tuner={on:true,min:false};if(SYS.drone)SYS.drone.on=false; /* meditation sound: off at open, you turn it on */ // the Zion Tuner is the heart of the app: always shown when the app opens (its mic stays off until you press power)
 })();
 function sysSave(){const o={};SYSDEF.forEach(d=>o[d.id]=SYS[d.id]);store('rl_sys',JSON.stringify(o))}
 const sysRun=id=>SYS[id]&&SYS[id].on;              // processing allowed
