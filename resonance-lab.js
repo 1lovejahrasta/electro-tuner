@@ -111,12 +111,12 @@ function setStage(i){L.stage=Math.max(L.stage,i);document.querySelectorAll('.rl-
 async function renderStrike(){const sr=44100,len=Math.min(12,6.9*Math.max(...modes().map(m=>m[2])))+.3,oc=new OfflineAudioContext(2,Math.ceil(sr*len),sr);strikeInto(oc,oc.destination,0.01);return oc.startRendering()}
 async function soundBuf(){if(L.mode==='live'&&L.lastWav)return L.lastWav;return renderStrike()}
 function fileName(){return 'Resonance '+L.mat.replace(/\W+/g,' ').trim()+(L.mode==='sim'?' (simulated)':' (measured)')+'.wav'}
-async function saveWav(){const b=await soundBuf();GN().dl(new Blob([GN().wavBytes(b)],{type:'audio/wav'}),fileName());setStage(5);emit('rl-create')}
+async function saveWav(){const b=await soundBuf();GN().dl(new Blob([GN().wavBytes(b)],{type:'audio/wav'}),fileName(),'Resonance');setStage(5);emit('rl-create')}
 async function toPad(){const b=await soundBuf(),f=new File([GN().wavBytes(b)],fileName(),{type:'audio/wav'});const i=GN().G.sel;await GN().loadPad(i,f);msg(`Loaded onto pad ${i+1} (bank ${GN().G.bank}). Tap it!`);setStage(5);emit('rl-create')}
 
 /* ---------- discovery journal ---------- */
 function saveEntry(){const q=$('rlQ').value.trim(),o=$('rlObs').value.trim(),m=$('rlMean').value.trim();if(!q&&!o){msg('Write a question or an observation first.');return}
-  J.unshift({d:new Date().toISOString(),q,mat:L.mat,sensor:$('rlSensor').value,mode:L.res?L.res.mode:(L.mode==='sim'?'SIM':'LIVE'),peaks:L.res?L.res.peaks.map(p=>p.f):[],ring:L.res?L.res.ring:null,obs:o,mean:m});st('rl_journal',JSON.stringify(J.slice(0,200)));
+  J.unshift({d:new Date().toISOString(),q,mat:L.mat,sensor:$('rlSensor').value,mode:L.res?L.res.mode:(L.mode==='sim'?'SIM':'LIVE'),peaks:L.res?L.res.peaks.map(p=>p.f):[],ring:L.res?L.res.ring:null,obs:o,mean:m});st('rl_journal',JSON.stringify(J.slice(0,200)));if(window.ZionProject&&ZionProject.active())ZionProject.write('Resonance','Discovery Journal.json',new Blob([JSON.stringify(J,null,1)],{type:'application/json'}));
   $('rlObs').value='';$('rlMean').value='';renderJ();setStage(4);emit('rl-journal');msg('Saved to your Discovery Journal.')}
 function renderJ(){const el=$('rlJ');if(!el)return;el.innerHTML=J.length?J.slice(0,30).map((e,k)=>`<div class="rl-je"><div><span class="rl-badge ${e.mode==='SIM'?'sim':'live'}">${e.mode==='SIM'?'SIMULATED':'MEASURED'}</span> <b>${esc(e.mat)}</b> · ${new Date(e.d).toLocaleDateString()} · ${esc(e.sensor)} <button class="rl-del" data-k="${k}" title="Delete">✕</button></div>
   ${e.q?`<div><i>Question:</i> ${esc(e.q)}</div>`:''}${e.peaks.length?`<div><i>Result:</i> peaks ${e.peaks.join(', ')} Hz${e.ring?' · rings '+e.ring+' s':''}</div>`:''}${e.obs?`<div><i>I observed:</i> ${esc(e.obs)}</div>`:''}${e.mean?`<div class="rl-mean"><i>My interpretation (personal, not measured):</i> ${esc(e.mean)}</div>`:''}</div>`).join(''):'<p class="rl-empty">No entries yet. Your experiments will collect here.</p>';
