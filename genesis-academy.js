@@ -100,7 +100,10 @@ const LESSONS=[
   {st:'show',q:{q:'Doubling a frequency (2×) gives…',a:['the same note, one octave higher','a different random note','a quieter note'],ok:0}}]},
  {id:'s5',track:'Sound science',title:'Resonance',sub:'How things answer vibration',steps:[
   {st:'see',t:'Every object has frequencies it likes to ring at. Hit it and it answers with its own tone. That is resonance.',lab:'resonance',task:'Tap at least two materials.'},
-  {st:'meet',t:'These numbers are simulated for learning. Real numbers come later from a contact mic on your bowl, wood or metal. Then ESSI can show what really happens.'},
+  {st:'copy',t:'Now use the real lab. Scroll to the Resonance Laboratory, choose Tibetan bowl and tap Strike.',spot:'#rlLab',task:'Strike a material in the lab.',wait:e=>e==='rl-strike'},
+  {st:'exp',t:'Change one thing only. Pick another material and run a sweep. The dotted line keeps your last result so you can compare.',spot:'#rlMat',task:'Run a sweep.',wait:e=>e==='rl-sweep'},
+  {st:'meet',t:'Write what you saw in the Discovery Journal. Facts go in one box. What it means to you goes in its own box.',spot:'#rlSave',task:'Save a journal entry.',wait:e=>e==='rl-journal'},
+  {st:'meet',t:'These numbers are simulated for learning. Switch to Live inputs with an air mic and a contact mic in your Volt 2, and the lab measures what really happens.'},
   {st:'show',q:{q:'The wood, metal and glass numbers in this lesson are…',a:['simulated examples','real measurements of my bowl','medical results'],ok:0}}]},
 
  {id:'g1',track:'Run your studio',title:'Control Your Studio',sub:'Transport and BAR.BEAT.DIV',steps:[
@@ -244,7 +247,15 @@ const HELP=[
  ['#gnClrKeys','Clear recorded keys','Deletes the key notes you recorded.'],['#gnXY','XY pad','Sideways = filter brightness. Up = more space (reverb and echo). Let go and it resets.'],
  ['#gnBendW','Pitch wheel','Bends the note up or down. It springs back to the middle.'],['#gnModW','Mod wheel','Adds vibrato (a gentle wobble in pitch).'],
  ['#gnOctD','Octave down','Moves the keyboard 12 notes lower.'],['#gnOctU','Octave up','Moves the keyboard 12 notes higher.'],['#gnSus','Sustain','Like a piano pedal: notes keep ringing after you let go.'],
- ['#gnKeys','Keyboard','Each key is one exact frequency. Low on the key = soft, near the bottom = hard.'],['#gnTeach','Teach me','Opens ESSI Academy: short hands-on lessons.']];
+ ['#gnKeys','Keyboard','Each key is one exact frequency. Low on the key = soft, near the bottom = hard.'],['#gnTeach','Teach me','Opens ESSI Academy: short hands-on lessons.'],
+ ['#gnPkg','Logic Package','Makes one ZIP for Logic: a MIDI file, a WAV for every pad you used, your keys, your song and a full mix. All start at bar 1, so they line up.'],['#gnPkgBars','Bars','How many bars to put in the Logic Package.'],
+ ['.rl-stages','Experiment steps','Question, generate, measure, compare, understand, create. The gold one is where you are.'],['#rlSim','Simulated','Practice with example materials. Clearly labeled: not real measurements.'],
+ ['#rlLive','Live inputs','Uses your real mics. Input 1 = air mic (the source). Input 2 = contact mic touching the material.'],['#rlMat','Material','What you are testing. Custom lets you set its main ring and ring time.'],
+ ['#rlF0','Sweep start','The lowest frequency the sweep begins with.'],['#rlF1','Sweep end','The highest frequency the sweep glides up to.'],['#rlAmp','Level','How loud the sweep plays. Keep it comfortable.'],['#rlDur','Time','How many seconds the sweep takes. Slower sweeps give clearer results.'],
+ ['#rlSweep','Run sweep','Plays a tone that glides from low to high, so you can see which frequencies make the material ring strongest.'],['#rlStrike','Strike','Simulated: a strike of the material. Live: strike your real material and it measures how long it rings.'],
+ ['#rlSpec','Spectrum','Left = low, right = high. The bright line is how strongly the material answers. Red dots are its resonance peaks.'],['#rlWave','Waveform + phase','Blue is the source. The coloured wave is the material. Smaller = weaker answer. Shifted = it answers a little late (phase).'],
+ ['#rlDecay','Decay','How fast the ringing fades. Long and slow = the material keeps singing.'],['#rlWav','Save WAV','Saves the material sound to use in Logic.'],['#rlPad','Put on pad','Loads the material sound onto the selected Genesis pad.'],
+ ['#rlSave','Save entry','Saves your question, facts and personal meaning to the Discovery Journal on this phone.']];
 let qh=false;
 function qhToggle(){qh=!qh;document.body.classList.toggle('ac-qh',qh);const b=$('gnHelp');if(b)b.classList.toggle('on',qh);if(!qh)qhClose();else qhShow(null,'Quick Help','Tap anything in Genesis to see what it does. Tap ? again to finish.')}
 function qhClose(){const b=$('acBub');if(b)b.remove()}

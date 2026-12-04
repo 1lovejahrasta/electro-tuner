@@ -41,7 +41,7 @@ const STACKS={
  'Earth (Year:Day)':[[1,1],[194.18/136.1,.6],[2,.3]]};
 
 /* ---------- events (the Teacher listens to these) ---------- */
-const EV=[];function ev(n,d){EV.forEach(f=>{try{f(n,d)}catch(e){}})}
+const EV=[];function ev(n,d){if(G.offline)return;EV.forEach(f=>{try{f(n,d)}catch(e){}})}
 G.sus=false;G.susHeld=new Set();G.oct=0;G.lq=st('gn_lq')||'bar';G.bank=st('gn_bank')||'A';
 const SIM={name:'Launchkey 25 MK4 (SIMULATED)',id:'sim'};
 function sim(bytes){midiIn({data:bytes},SIM)}
@@ -49,7 +49,8 @@ function sim(bytes){midiIn({data:bytes},SIM)}
 let M={};
 function ctx(){
   if(G.ctx)return G.ctx;
-  const c=G.ctx=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});
+  const c=G.ctx=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});M=chain(c);return c}
+function chain(c){
   const master=c.createGain();master.gain.value=G.P.vol;
   const filt=c.createBiquadFilter();filt.type='lowpass';filt.frequency.value=18000;filt.Q.value=.7;
   const shaper=c.createWaveShaper();setDrive(shaper,G.P.drive);
@@ -60,8 +61,7 @@ function ctx(){
   shaper.connect(vSend);vSend.connect(verb);verb.connect(master);
   shaper.connect(dSend);dSend.connect(dl);dl.connect(fb);fb.connect(dl);dl.connect(master);
   master.connect(ana);ana.connect(c.destination);
-  M={bus,filt,shaper,vSend,dSend,dl,master,ana};
-  return c}
+  return {bus,filt,shaper,vSend,dSend,dl,master,ana}}
 function irBuf(c,sec){const n=Math.floor(c.sampleRate*sec),b=c.createBuffer(2,n,c.sampleRate);
   for(let ch=0;ch<2;ch++){const d=b.getChannelData(ch);let lp=0;for(let i=0;i<n;i++){const t=i/c.sampleRate;lp=lp*.6+(Math.random()*2-1)*.4;d[i]=lp*Math.exp(-2.6*t)*(t<.03?t/.03:1)}}return b}
 function setDrive(sh,amt){const k=amt*60,n=1024,cv=new Float32Array(n);for(let i=0;i<n;i++){const x=i/(n-1)*2-1;cv[i]=k?(1+k)*x/(1+k*Math.abs(x)):x}sh.curve=cv}
@@ -97,6 +97,7 @@ function playPad(i,v,t){const c=ctx(),p=pads[i];t=t||c.currentTime;v=clamp(v==nu
     const s=c.createBufferSource(),g=c.createGain();s.buffer=p.buf;g.gain.value=V*p.gain;s.connect(g);g.connect(M.bus);s.start(t);
     if(p.mode==='gate')G.loops['g'+i]={s,g};
   }else drum(p.kind,t,V*p.gain);
+  if(G.offline)return;
   if(G.rec&&G.playing&&t<=c.currentTime+.01)recordHit(i,v);
   if(G.out&&G.echo&&t<=c.currentTime+.01)try{G.out.send([0x99,36+i,Math.round(v*127)]);G.out.send([0x89,36+i,0],performance.now()+120)}catch(e){}
   const delay=Math.max(0,(t-c.currentTime)*1000);setTimeout(()=>padLit(i,v),delay);if(t<=c.currentTime+.01)ev('pad',{i,v})}
@@ -116,7 +117,7 @@ function noteOn(m,v,t){const c=ctx();t=t||c.currentTime;G.susHeld.delete(m);note
   if(G.out&&G.echo)try{G.out.send([0x90,m,Math.round(v*127)])}catch(e){}}
 function noteOff(m,t,silent,force){if(G.sus&&!silent&&!force&&G.voices.has(m)){G.susHeld.add(m);return}const c=ctx(),vo=G.voices.get(m);t=t||c.currentTime;if(vo){const r=G.P.release;vo.vg.gain.cancelScheduledValues(t);vo.vg.gain.setValueAtTime(Math.max(.0001,vo.vg.gain.value),t);vo.vg.gain.exponentialRampToValueAtTime(.0001,t+r);vo.oscs.forEach(o=>o.stop(t+r+.05));vo.lfo.stop(t+r+.05);G.voices.delete(m)}
   if(!silent&&G.held[m]){const h=G.held[m];G.notes.push({s:h.s,len:Math.max(.25,pos16()-h.s),m,v:h.v});delete G.held[m];uiLink()}
-  if(!silent){keyLit(m,false);if(G.out&&G.echo)try{G.out.send([0x80,m,0])}catch(e){}}}
+  if(!silent&&!G.offline){keyLit(m,false);if(G.out&&G.echo)try{G.out.send([0x80,m,0])}catch(e){}}}
 function susSet(on){G.sus=on;if(!on){G.susHeld.forEach(m=>noteOff(m,0,false,true));G.susHeld.clear()}const b=$('gnSus');if(b)b.classList.toggle('on',on);ev('sus',on)}
 function applyBend(){G.voices.forEach(vo=>vo.oscs.forEach(o=>o.detune.setTargetAtTime(G.bend*200,ctx().currentTime,.01)))}
 function applyMod(){G.voices.forEach(vo=>vo.lg.gain.setTargetAtTime(G.mod*vo.f0*.012,ctx().currentTime,.02))}
@@ -184,15 +185,16 @@ function applyTarget(t,n){if(t.startsWith('p:')){const p=PARAMS.find(x=>x.k===t.
 function panic(){for(let m=0;m<128;m++)noteOff(m);if(G.out)for(let c=0;c<16;c++)try{G.out.send([0xb0+c,123,0])}catch(e){}}
 
 /* ---------- MIDI file export (for Logic) ---------- */
-function exportMidi(){ev('export');const tpq=96,q=tpq/4,vlq=n=>{n=Math.max(0,Math.round(n));const b=[n&0x7f];while(n>>=7)b.unshift((n&0x7f)|0x80);return b};
+function exportMidi(){ev('export');const r=midiBytes();dl(new Blob([r.bytes],{type:'audio/midi'}),'Zion Genesis '+G.bpm+'bpm.mid');uiLink('MIDI saved: tempo, drums'+(r.keys?' and your keys ('+G.notes.length+' notes)':'')+'. Drag it into Logic at bar 1.')}
+function midiBytes(barsIn){const tpq=96,q=tpq/4,vlq=n=>{n=Math.max(0,Math.round(n));const b=[n&0x7f];while(n>>=7)b.unshift((n&0x7f)|0x80);return b};
   const chunk=(evs,name)=>{evs.sort((a,b)=>a.t-b.t||a.o-b.o);const nm=[...name].map(c=>c.charCodeAt(0));let d=[0,0xff,0x03,nm.length,...nm],last=0;evs.forEach(e=>{d.push(...vlq(e.t-last),...e.d);last=e.t});d.push(0,0xff,0x2f,0);const L=d.length;return [0x4d,0x54,0x72,0x6b,L>>>24&255,L>>16&255,L>>8&255,L&255,...d]};
-  const lastKey=G.notes.reduce((a,n)=>Math.max(a,n.s+n.len),0),bars=Math.max(1,Math.ceil(lastKey/G.steps));
+  const lastKey=G.notes.reduce((a,n)=>Math.max(a,n.s+n.len),0),bars=barsIn||Math.max(1,Math.ceil(lastKey/G.steps));
   const us=Math.round(60000000/G.bpm),tempo=chunk([{t:0,o:0,d:[0xff,0x51,3,us>>16&255,us>>8&255,us&255]},{t:0,o:1,d:[0xff,0x58,4,4,2,24,8]}],'Zion Genesis '+G.bpm+' BPM');
   const de=[];for(let b=0;b<bars;b++)for(let i=0;i<16;i++)for(let s2=0;s2<G.steps;s2++)if(pat[i][s2]){const t=(b*G.steps+s2)*q;de.push({t,o:1,d:[0x99,36+i,Math.max(1,Math.round(pat[i][s2]*127))]},{t:t+q/2,o:0,d:[0x89,36+i,0]})}
-  const ke=G.notes.map(n=>[{t:n.s*q,o:1,d:[0x90,n.m,Math.max(1,Math.round(n.v*127))]},{t:(n.s+n.len)*q,o:0,d:[0x80,n.m,0]}]).flat();
+  const ke=G.notes.filter(n=>!barsIn||n.s<bars*G.steps).map(n=>[{t:n.s*q,o:1,d:[0x90,n.m,Math.max(1,Math.round(n.v*127))]},{t:(n.s+n.len)*q,o:0,d:[0x80,n.m,0]}]).flat();
   const trs=[tempo,chunk(de,'Genesis Drums (pads 36-51)')];if(ke.length)trs.push(chunk(ke,'Genesis Keys'));
   const head=[0x4d,0x54,0x68,0x64,0,0,0,6,0,1,0,trs.length,0,tpq];
-  dl(new Blob([new Uint8Array([...head,...trs.flat()])],{type:'audio/midi'}),'Zion Genesis '+G.bpm+'bpm.mid');uiLink('MIDI saved: tempo, drums'+(ke.length?' and your keys ('+G.notes.length+' notes)':'')+'. Drag it into Logic at bar 1.')}
+  return {bytes:new Uint8Array([...head,...trs.flat()]),keys:ke.length>0,bars}}
 
 /* ---------- your own sounds on pads (saved on this device) ---------- */
 function db(){return new Promise((res,rej)=>{const r=indexedDB.open('zion-genesis',1);r.onupgradeneeded=()=>r.result.createObjectStore('pads');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
@@ -221,6 +223,41 @@ function finishBounce(){const cap=G.cap;G.cap=null;try{M.master.disconnect(cap.s
   w('RIFF');dv.setUint32(o,bytes-8,true);o+=4;w('WAVE');w('fmt ');dv.setUint32(o,16,true);o+=4;dv.setUint16(o,1,true);o+=2;dv.setUint16(o,2,true);o+=2;dv.setUint32(o,cap.rate,true);o+=4;dv.setUint32(o,cap.rate*4,true);o+=4;dv.setUint16(o,4,true);o+=2;dv.setUint16(o,16,true);o+=2;w('data');dv.setUint32(o,n*4,true);o+=4;
   for(let k=0;k<cap.L.length;k++){const l=cap.L[k],r=cap.R[k];for(let i=0;i<l.length;i++){dv.setInt16(o,clamp(l[i],-1,1)*32767,true);o+=2;dv.setInt16(o,clamp(r[i],-1,1)*32767,true);o+=2}}
   dl(new Blob([buf],{type:'audio/wav'}),'Zion Genesis bounce '+G.bpm+'bpm.wav');uiLink('Bounce saved. In Logic, drop it at bar 1 with the project at '+G.bpm+' BPM.')}
+/* ---------- Logic Package: MIDI + synchronized WAV stems + mix, in one ZIP ---------- */
+function wavBytes(b){const n=b.length,ch=2,bytes=44+n*ch*2,buf=new ArrayBuffer(bytes),dv=new DataView(buf);let o=0;const w=str=>{for(const c of str)dv.setUint8(o++,c.charCodeAt(0))};
+  w('RIFF');dv.setUint32(o,bytes-8,true);o+=4;w('WAVE');w('fmt ');dv.setUint32(o,16,true);o+=4;dv.setUint16(o,1,true);o+=2;dv.setUint16(o,ch,true);o+=2;dv.setUint32(o,b.sampleRate,true);o+=4;dv.setUint32(o,b.sampleRate*ch*2,true);o+=4;dv.setUint16(o,ch*2,true);o+=2;dv.setUint16(o,16,true);o+=2;w('data');dv.setUint32(o,n*ch*2,true);o+=4;
+  const L=b.getChannelData(0),R=b.numberOfChannels>1?b.getChannelData(1):L;for(let i=0;i<n;i++){dv.setInt16(o,clamp(L[i],-1,1)*32767,true);o+=2;dv.setInt16(o,clamp(R[i],-1,1)*32767,true);o+=2}return new Uint8Array(buf)}
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+function crc32(d){let c=0xFFFFFFFF;for(let i=0;i<d.length;i++)c=CRC[(c^d[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0}
+function zip(files){const enc=new TextEncoder(),parts=[],cen=[];let off=0;
+  files.forEach(f=>{const name=enc.encode(f.name),data=f.data,crc=crc32(data),h=new DataView(new ArrayBuffer(30));
+    h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint16(8,0,true);h.setUint32(14,crc,true);h.setUint32(18,data.length,true);h.setUint32(22,data.length,true);h.setUint16(26,name.length,true);
+    parts.push(new Uint8Array(h.buffer),name,data);const c=new DataView(new ArrayBuffer(46));c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x0800,true);c.setUint32(16,crc,true);c.setUint32(20,data.length,true);c.setUint32(24,data.length,true);c.setUint16(28,name.length,true);c.setUint32(42,off,true);
+    cen.push(new Uint8Array(c.buffer),name);off+=30+name.length+data.length});
+  const csz=cen.reduce((a,b)=>a+b.length,0),e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,csz,true);e.setUint32(16,off,true);
+  return new Blob([...parts,...cen,new Uint8Array(e.buffer)],{type:'application/zip'})}
+async function renderStem(sel,bars){const save={ctx:G.ctx,M,voices:G.voices,loops:G.loops,sus:G.sus};const sd=stepDur(),len=bars*G.steps*sd+2.5,sr=44100;
+  const oc=new OfflineAudioContext(2,Math.ceil(sr*len),sr);G.ctx=oc;M=chain(oc);G.voices=new Map();G.loops={};G.sus=false;G.offline=true;
+  try{for(let b=0;b<bars;b++)for(let s2=0;s2<G.steps;s2++){const t=(b*G.steps+s2)*sd+(s2%2?sd*G.swing*.5:0)+.001;for(let i=0;i<16;i++)if(sel.pads.has(i)&&pat[i][s2])playPad(i,pat[i][s2],t)}
+    if(sel.keys)G.notes.filter(n=>n.s<bars*G.steps).sort((a,b)=>a.s-b.s).forEach(n=>{noteOn(n.m,n.v,n.s*sd+.001);noteOff(n.m,Math.min(bars*G.steps,n.s+n.len)*sd,false,true)});
+    if(sel.song&&G.song){const src=oc.createBufferSource(),g=oc.createGain();src.buffer=G.song.buf;src.playbackRate.value=G.bpm/G.song.bpm;g.gain.value=G.song.vol;src.connect(g);g.connect(M.bus);src.start(.001)}
+    Object.values(G.loops).forEach(l=>{try{l.s.stop(bars*G.steps*sd)}catch(e){}})}
+  finally{G.offline=false}
+  try{return await oc.startRendering()}finally{G.ctx=save.ctx;M=save.M;G.voices=save.voices;G.loops=save.loops;G.sus=save.sus}}
+async function exportPackage(){if(G.pkgBusy)return;G.pkgBusy=true;ev('package');const btn=$('gnPkg');if(btn)btn.disabled=true;
+  try{const bars=+($('gnPkgBars')?$('gnPkgBars').value:4)||4,used=[...Array(16).keys()].filter(i=>pat[i].some(v=>v)),hasKeys=G.notes.length>0,hasSong=!!(G.song&&!G.song.mute);
+    const jobs=used.map(i=>({name:String(i+1).padStart(2,'0')+' '+pads[i].name,sel:{pads:new Set([i])}}));
+    if(hasKeys)jobs.push({name:'17 Keys (Frequency Creator)',sel:{pads:new Set(),keys:true}});
+    if(hasSong)jobs.push({name:'18 My song '+G.song.name,sel:{pads:new Set(),song:true}});
+    jobs.push({name:'00 FULL MIX',sel:{pads:new Set(used),keys:hasKeys,song:hasSong}});
+    const files=[],base='Zion Genesis '+G.bpm+'bpm';
+    for(let k=0;k<jobs.length;k++){uiLink(`📦 Rendering ${k+1} of ${jobs.length}: ${jobs[k].name}…`);await new Promise(r=>setTimeout(r,30));
+      const b=await renderStem(jobs[k].sel,bars);files.push({name:base+'/Stems/'+jobs[k].name.replace(/[\\/:*?"<>|]/g,'')+'.wav',data:wavBytes(b)})}
+    const mid=midiBytes(bars);files.unshift({name:base+'/'+base+'.mid',data:mid.bytes});
+    const info=`ZION SOUND GENESIS · Logic Package\nMade with Electro Tuner by Jah Rasta\n\nTempo: ${G.bpm} BPM · 4/4 · ${bars} bars · swing ${Math.round(G.swing*100)}%\nTuning reference: A = ${aRef()} Hz\nSynth: ${G.P.wave} wave, stack "${G.P.stack}"\n${G.song?'Song: '+G.song.name+' (song BPM '+G.song.bpm+')\n':''}\nHOW TO OPEN IN LOGIC PRO\n1. New empty project. Set the tempo to ${G.bpm} BPM.\n2. Drag the .mid file to bar 1: Logic makes a drum track and a keys track you can edit or swap instruments on.\n3. Select all the WAV files in Stems and drag them to bar 1 together. Choose "Create new tracks".\n   Every stem has the same length and starts at bar 1, so they line up.\n4. 00 FULL MIX is the whole thing in one file, to check against.\n\nStems include Genesis effects (filter, drive, reverb, delay) as you set them, plus a 2.5 s tail for reverb.\nPad numbers in the MIDI drum track: pad 1 = note 36 (C1) up to pad 16 = note 51.\n`;
+    files.push({name:base+'/READ ME - project info.txt',data:new TextEncoder().encode(info)});
+    dl(zip(files),base+' Logic Package.zip');uiLink(`📦 Saved: ${jobs.length} WAV stems + MIDI + project info (${bars} bars). Unzip and drag into Logic at bar 1.`)}
+  catch(e){uiLink('Package failed: '+(e&&e.message||e))}finally{G.pkgBusy=false;if(btn)btn.disabled=false}}
 function dl(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
 /* ---------- persistence ---------- */
 function savePat(){st('gn_pat',JSON.stringify(pat))}
@@ -296,7 +333,8 @@ function build(){if(G.built)return;G.built=true;loadSaved();const root=$('genesi
    <span id="gnSongName" class="gn-songname"></span>
   </div>
   <div class="gn-row">
-   <button class="gn-btn" id="gnBounce">⏺ Bounce WAV</button><button class="gn-btn" id="gnExport2">⬇ MIDI (drums + keys)</button><button class="gn-btn" id="gnClrKeys">Clear recorded keys</button>
+   <label class="gn-lbl">Bars <select id="gnPkgBars"><option>4</option><option>8</option><option>16</option></select></label><button class="gn-btn gn-pkg" id="gnPkg">📦 Logic Package (MIDI + WAV stems)</button></div>
+  <div class="gn-row"><button class="gn-btn" id="gnBounce">⏺ Bounce WAV</button><button class="gn-btn" id="gnExport2">⬇ MIDI (drums + keys)</button><button class="gn-btn" id="gnClrKeys">Clear recorded keys</button>
   </div>
   <details class="gn-how"><summary>How to connect Logic on your Mac</summary>
    <ol><li>Open <b>Audio MIDI Setup</b> → Window → Show MIDI Studio → double-click <b>IAC Driver</b> → tick <b>Device is online</b>.</li>
@@ -343,7 +381,7 @@ function build(){if(G.built)return;G.built=true;loadSaved();const root=$('genesi
   $('gnSongBpm').value=G.bpm;$('gnSongFile').onchange=e=>{const f=e.target.files[0];if(f)loadSong(f)};
   $('gnSongBpm').onchange=e=>{if(G.song){G.song.bpm=+e.target.value||G.song.bpm;dbGet('song').then(r=>{if(r){r.bpm=G.song.bpm;dbPut('song',r)}})}};
   $('gnSongMute').onclick=()=>{if(!G.song)return;G.song.mute=!G.song.mute;if(G.song.mute)songStop();uiLink()};
-  $('gnBounce').onclick=bounceToggle;$('gnExport2').onclick=exportMidi;$('gnClrKeys').onclick=()=>{G.notes=[];uiLink('Recorded keys cleared.')};
+  $('gnBounce').onclick=bounceToggle;$('gnPkg').onclick=exportPackage;$('gnExport2').onclick=exportMidi;$('gnClrKeys').onclick=()=>{G.notes=[];uiLink('Recorded keys cleared.')};
   $('gnLq').value=G.lq;$('gnLq').onchange=e=>{G.lq=e.target.value;st('gn_lq',G.lq);ev('lq',G.lq)};
   document.querySelectorAll('.gn-bank').forEach(b=>{b.classList.toggle('on',b.dataset.b===G.bank);b.onclick=()=>setBank(b.dataset.b)});
   wheelInit('gnBendW');wheelInit('gnModW');wheelShow('gnBendW',.5);wheelShow('gnModW',0);
@@ -442,5 +480,5 @@ function meterLoop(){const c=$('gnMeter');if(!c)return;const x=c.getContext('2d'
 
 /* ---------- power from the System Dock ---------- */
 function setOn(on){if(on===G.on&&G.built)return;G.on=on;if(on){build();uiRef();if(G.ctx&&G.ctx.state==='suspended')G.ctx.resume();if(!G.meterRaf)meterLoop()}else{stop();panic();Object.keys(G.loops).forEach(k=>k[0]==='g'?padRelease(+k.slice(1)):stopLoop(+k));if(G.ctx&&G.ctx.state==='running')G.ctx.suspend()}}
-window.Genesis={on_:f=>EV.push(f),audio:()=>({c:ctx(),bus:M.bus}),pat:()=>pat,selPad,G,PARAMS,STACKS,pads,sim,meaning,setOn,get on(){return G.on},build,playPad,noteOn,noteOff,_midi:(d,name)=>midiIn({data:d},{name:name||'Launchkey 25 MK4',id:'test'}),_state:()=>({playing:G.playing,step:G.step,voices:G.voices.size,map:G.map,P:G.P,pat0:pat[0].join(''),pat3:pat[3].join('')})};
+window.Genesis={on_:f=>EV.push(f),emit:ev,wavBytes,dl,loadPad:(i,f)=>loadFile(i,f),renderStem,exportPackage,_zip:zip,audio:()=>({c:ctx(),bus:M.bus}),pat:()=>pat,selPad,G,PARAMS,STACKS,pads,sim,meaning,setOn,get on(){return G.on},build,playPad,noteOn,noteOff,_midi:(d,name)=>midiIn({data:d},{name:name||'Launchkey 25 MK4',id:'test'}),_state:()=>({playing:G.playing,step:G.step,voices:G.voices.size,map:G.map,P:G.P,pat0:pat[0].join(''),pat3:pat[3].join('')})};
 })();
