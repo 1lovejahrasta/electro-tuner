@@ -2,6 +2,18 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<script>
+/* Repair + safety net: open the app with ?reset to clear a stuck saved copy (your journal, pads and settings stay). */
+(function(){if(/[?&]reset\b/.test(location.search)){document.write('<p style="font:18px sans-serif;color:#FFC928;background:#050907;padding:40px;margin:0;height:100vh">Repairing Electro Tuner…</p>');
+var done=function(){location.replace(location.pathname)};var jobs=[];
+if('serviceWorker' in navigator)jobs.push(navigator.serviceWorker.getRegistrations().then(function(r){return Promise.all(r.map(function(x){return x.unregister()}))}));
+if(window.caches)jobs.push(caches.keys().then(function(k){return Promise.all(k.filter(function(n){return n.indexOf('essi-voice')!==0}).map(function(n){return caches.delete(n)}))}));
+Promise.all(jobs).then(done,done);setTimeout(done,4000);return}
+var t0=Date.now();window.addEventListener('error',function(e){if(Date.now()-t0>15000||document.getElementById('etCrash'))return;var b=document.createElement('div');b.id='etCrash';
+b.style.cssText='position:fixed;z-index:99999;left:12px;right:12px;bottom:20px;padding:14px;border-radius:14px;background:#101C15;border:2px solid #FF3434;color:#F4F5E9;font:15px sans-serif';
+b.innerHTML='<b style="color:#FFC928">Electro Tuner hit a problem while opening.</b><br><small>'+String(e.message||'').slice(0,120)+'</small><br><button style="margin-top:10px;padding:10px 14px;border-radius:10px;border:0;background:#FFC928;font-weight:700" onclick="location.href=location.pathname+\'?reset\'">🔧 Repair app</button>';
+(document.body||document.documentElement).appendChild(b)})})();
+</script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b0f0a">
 <link rel="manifest" href="manifest.webmanifest">
@@ -777,9 +789,9 @@ Each station shows its original Sanskrit name in Devanagari script, its spelling
 <footer>Electro Tuner · created by Jah Rasta · One love 🟥🟨🟩</footer>
 </main>
 
-<script src="app.js?v=64"></script>
-<script src="genesis.js?v=64"></script>
-<script src="genesis-academy.js?v=64"></script>
-<script src="resonance-lab.js?v=64"></script>
+<script src="app.js?v=65"></script>
+<script src="genesis.js?v=65"></script>
+<script src="genesis-academy.js?v=65"></script>
+<script src="resonance-lab.js?v=65"></script>
 </body>
 </html>
